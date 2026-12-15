@@ -683,9 +683,9 @@ const KEYS = ['hx', 'hy', 'hz', 'prx', 'pry', 'prz', 'sx', 'sy', 'sz', 'cx', 'cy
   'lhx', 'lhy', 'lhz', 'lhw', 'rhx', 'rhy', 'rhz', 'rhw', 'lfx', 'lfy', 'lfz', 'lfw', 'rfx', 'rfy', 'rfz', 'rfw',
   'lkx', 'lky', 'lkz', 'rkx', 'rky', 'rkz', 'lex', 'ley', 'lez', 'rex', 'rey', 'rez', 'lfp', 'rfp',
   'whip', 'flip', 'broll', 'byaw', 'box', 'boy', 'boz', 'rox', 'roy', 'roz', 'rrx', 'rry', 'rrz', 'stickL', 'stickR', 'bottle', 'bar', 'sup',
-  'bottleL', 'canL', 'canR', 'stk'];
+  'bottleL', 'canL', 'canR', 'stk', 'spin'];
 const PROPS = ['stickL', 'stickR', 'bottle', 'bottleL', 'canL', 'canR'];
-const ANGLES = new Set(['whip', 'flip']);
+const ANGLES = new Set(['whip', 'flip', 'spin']);
 const newPose = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
 function copyPose(d, s) { for (const k of KEYS) d[k] = s[k]; return d; }
 function wrapA(a) { a %= TAU; if (a > PI) a -= TAU; if (a < -PI) a += TAU; return a; }
