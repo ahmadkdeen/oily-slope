@@ -550,9 +550,9 @@ export function createHud(opts = {}) {
         if (!mine) break;
         add({ kind: 'pickup', text: `GOT ${String(ev.kind || '').toUpperCase()}`, icon: ev.kind, x: W / 2, y: 132, life: 1.4 });
         break;
-      case 'boost':
+      case 'trickBoost':
         if (!mine) break;
-        add({ kind: 'word', text: 'BOOST!', x: W / 2, y: 140, life: 0.7, color: PAL.aqua, size: 16 });
+        add({ kind: 'word', text: 'SPEED KICK!', x: W / 2, y: 140, life: 0.8, color: PAL.aqua, size: 16 });
         break;
       case 'finish':
         if (ev.id === me) { finishT = clock; finishPlace = ev.place || 0; }
@@ -707,29 +707,7 @@ export function createHud(opts = {}) {
     tiny(ctx, 'OILY-TEK', dx + Math.round((dw - tinyW('OILY-TEK')) / 2), dy + dh - 9, PAL.cream);
     ctx.fillStyle = PAL.yellow; ctx.fillRect(dx + 6, dy + dh - 8, 3, 3); ctx.fillRect(dx + dw - 9, dy + dh - 8, 3, 3);
 
-    // boost bar
-    const bx = dx - 15, by = dy + 1, bw = 10, bh = dh - 2;
-    const b = clamp(me.boost || 0, 0, 1);
-    const full = b >= 0.999;
-    if (full) {
-      const glow = 0.5 + 0.5 * Math.sin((t || 0) * 12);
-      rr(ctx, bx - 2, by - 2, bw + 4, bh + 4, 3, glow > 0.5 ? PAL.aqua : PAL.paleYellow);
-    }
-    panel(ctx, bx, by, bw, bh, { r: 3, fill: '#3a3156', shadow: 2 });
-    const ih = bh - 16, iy = by + 13;
-    const fh = Math.round(ih * b);
-    if (fh > 0) {
-      ctx.fillStyle = full ? PAL.yellow : PAL.orange; ctx.fillRect(bx + 2, iy + ih - fh, bw - 4, fh);
-      ctx.fillStyle = full ? PAL.cream : PAL.yellow; ctx.fillRect(bx + 2, iy + ih - fh, 2, fh);
-      if (full && Math.sin((t || 0) * 12) > 0) { ctx.fillStyle = PAL.cream; ctx.fillRect(bx + 2, iy + ih - fh, bw - 4, 1); }
-    }
-    ctx.fillStyle = PAL.ink;
-    for (let i = 1; i < 4; i++) ctx.fillRect(bx + 2, iy + Math.round((ih * i) / 4), bw - 4, 1);
-    ctx.drawImage(icon('Boost'), bx - 1, by + 1);
-    if (full) {
-      const ky = by - 13 + Math.round(Math.sin((t || 0) * 8));
-      keycap(ctx, 'Q', bx, ky);
-    }
+    // (v2.6: the boost bar is gone; landing a trick gives an instant speed kick instead)
 
     // held item slot above the device
     const item = me.item;
@@ -758,9 +736,9 @@ export function createHud(opts = {}) {
     ctx.save();
     ctx.globalAlpha = a;
     const rows = [
-      [['< >', 'STEER'], ['UP', 'FASTER'], ['DOWN', 'BRAKE']],
-      [['SPACE', 'HOP/TRICK'], ['Q', 'TRICK'], ['E', 'TRICK']],
-      [['F', 'ATTACK'], ['SHIFT', 'BOOST'], ['MIX', 'COMBOS']],
+      [['< >', 'STEER'], ['UP', 'PEDAL'], ['DOWN', 'BRAKE']],
+      [['SPACE', 'HOP/TRICK'], ['Q E', 'TRICKS'], ['MIX', 'COMBOS']],
+      [['F', 'ATTACK'], ['SHIFT', 'TUCK']],
     ];
     const x0 = 62, y0 = H - 46, w = 218, h = 43;
     panel(ctx, x0, y0, w, h, { r: 4, fill: 'rgba(25,21,53,0.82)', outline: PAL.ink, shadow: 0 });

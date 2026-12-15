@@ -74,6 +74,8 @@ export const TUNING = {
   BRAKE: 9.0,
   BOOST_ACC: 5.0,
   BOOST_DRAIN: 0.4,     // meter per second while boosting (full bar = 2.5 s)
+  TRICK_KICK_BASE: 2.0, TRICK_KICK_PER: 200, TRICK_KICK_MAX: 8.0, // speed kick on a landed trick (m/s)
+  BOOST_ON: false,      // v2.6: boost removed from the game (no key, no meter, no crates, CPUs don't boost)
   DRAFT_DRAG: 0.72,     // drag multiplier in a slipstream
   DRAFT_ACC: 0.3,
   // ground / air
@@ -260,8 +262,8 @@ const MELEE = ['shove', 'punch', 'kick', 'stick', 'bottle', 'oil'];
 const TAKEDOWN_PTS = 150;
 const POINTS_CRATE = 250;
 const SLICK_R = 2.2, SLICK_LIFE = 12, SLICK_MAX = 16;
-const PICKUP_KINDS = ['Combat', 'Boost', 'Points'];
-const PICKUP_WEIGHTS = [0.55, 0.27, 0.18];
+const PICKUP_KINDS = ['Combat', 'Points']; // 'Boost' removed in v2.6
+const PICKUP_WEIGHTS = [0.66, 0.34]; // Combat, Points (Boost removed)
 const PICKUP_RESPAWN = 4.0;
 const PICKUP_R = 1.1;
 
@@ -1544,10 +1546,11 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
     const braking = !!inp.down;
     r.braking = braking;
     const tuck = leanF && !braking;
-    const boosting = !!inp.boost && r.boost > 0 && !frozen;
+    const boosting = T.BOOST_ON && !!inp.boost && r.boost > 0 && !frozen;
     if (boosting) r.boost = Math.max(0, r.boost - T.BOOST_DRAIN * dt);
     if (boosting && !p.wasBoosting) { emit({ type: 'boost', id: r.id }); st.boosts++; }
-    p.wasBoosting = boosting; r.boosting = boosting;
+    if (p.kickT > 0) p.kickT -= dt;
+    p.wasBoosting = boosting; r.boosting = boosting || p.kickT > 0; // speed lines after a trick kick
 
     const nrm = world.normalAt(pos.x, pos.z, p.n);
     const surf = world.surfaceAt(pos.x, pos.z);
@@ -1902,7 +1905,15 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
             st.tricks += cnt;
             const text = (cnt > 1 ? p.pending.join(' + ').toUpperCase() + ' x' + cnt : p.pending[0].toUpperCase()) + (tb ? ' x1.5 LINE' : '');
             addPts(i, total, text);
-            addBoost(i, total / 1200);
+            // v2.6: a landed trick is an instant speed kick along the direction of travel
+            // (No-Hander about +3 m/s, big combos up to +8 m/s)
+            {
+              const dv = Math.min(T.TRICK_KICK_MAX, T.TRICK_KICK_BASE + total / T.TRICK_KICK_PER);
+              const sp = Math.hypot(vel.x, vel.z);
+              if (sp > 0.5) { const k = (sp + dv) / sp; vel.x *= k; vel.z *= k; }
+              p.kickT = 0.9;
+              emit({ type: 'trickBoost', id: r.id, dv });
+            }
             // trick rewards: every trick landed cleanly for the first time this race is a combat
             // upgrade, exactly like a Combat crate (refilling the throws at the top level)
             for (const nm of p.pending) {

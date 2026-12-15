@@ -14,21 +14,22 @@ import { createRaceSync } from './net.js';
 
 // Simple controls (v2.6): six keys. Raw keys are translated into the full RaceInput each step
 // by mapKeys(): the same key does the sensible thing for the situation.
-//   arrows / WASD  steer; up = go faster (pedal, sprint or tuck), down = brake
+//   arrows / WASD  steer; up = pedal (sprints from low speed), down = brake
 //                  (down + steer at speed = powerslide); in the air up/down lean the bike
 //   Space          hop on the ground (hold to load); in the air a trick, combined with Q / E
 //   Q / E          tricks in the air; Q, E, Space and every combination of them is its own trick
 //   F              attack, or throw when you carry a throwable
-//   Shift          boost
+//   Shift          tuck (on the ground)
+//   (no boost: landing a trick gives a speed kick)
 const KEYMAP = {
   ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'left', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', KeyW: 'up', KeyS: 'down',
   Space: 'action',
   KeyF: 'fire', KeyJ: 'fire',
   KeyQ: 'trickA', KeyE: 'trickB',
-  ShiftLeft: 'boost', ShiftRight: 'boost',
+  ShiftLeft: 'tuck', ShiftRight: 'tuck',
 };
-const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, boost: false, trickA: false, trickB: false });
+const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, tuck: false, trickA: false, trickB: false });
 const blankInput = () => ({ left: false, right: false, up: false, down: false, tuck: false,
   sprint: false, leanFwd: false, leanBack: false, hop: false, slide: false, bail: false,
   attack: false, throw: false, boost: false, trick1: false, trick2: false, trick3: false });
@@ -190,7 +191,6 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     Object.assign(input, blankInput());
     const steerKey = keys.left || keys.right;
     input.left = keys.left; input.right = keys.right;
-    input.boost = keys.boost;
     const v = r.speed || 0;
     // Space pressed while airborne is a trick press until it is let go (even if a hop bounce
     // touches the ground for a moment); pressed on the ground it is a hop.
@@ -208,11 +208,12 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
       input.hop = keys.action && !km.trickArmed;
       if (keys.down && steerKey && v > 9) input.slide = true;                    // powerslide
       else if (keys.down) input.down = true;                                      // brake
+      else if (keys.tuck) input.tuck = true;                                      // tuck
       else if (keys.up) {
-        // go faster: sprint from low speed while stamina lasts, pedal, tuck once pedalling stops helping
+        // pedal; sprint out of the saddle from low speed while stamina lasts
         const canSprint = r.sprinting ? r.stamina > 0.02 : r.stamina > 0.4;
         if (v < 16 && canSprint && !steerKey) input.sprint = true;
-        if (v < 13) input.up = true; else if (!input.sprint) input.tuck = true;
+        input.up = true;
       }
     }
     // F: throw when carrying a throwable, otherwise swing.

@@ -186,7 +186,7 @@ export function createAudio() {
           }
           case 'throw': play('throw', v); break;
           case 'pickup': if (mine) play('pickup'); break;
-          case 'boost': play('boost', v); break;
+          case 'boost': case 'trickBoost': play('boost', v); break;
           case 'crash': play('crash', v); break;
           case 'trick': if (mine) play('trick'); break;
           case 'pts': if (mine) play('pts'); break;
