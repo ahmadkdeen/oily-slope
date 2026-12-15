@@ -65,6 +65,14 @@
   .tracks button:disabled { cursor: default; opacity: 0.55; }
   .tracks button:disabled[aria-pressed="true"] { opacity: 1; }
   .hidden { display: none !important; }
+  #sound { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 6px;
+    background: var(--cream); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); padding: 3px 8px 3px 4px; }
+  #sound button { width: 30px; height: 26px; border: 0; background: none; cursor: pointer; padding: 0; display: grid; place-items: center; }
+  #sound svg { width: 22px; height: 22px; }
+  #sound input { width: 90px; accent-color: var(--magenta); cursor: pointer; }
+  #sound.muted input { opacity: 0.4; }
+  #menu.hidden ~ #sound { right: auto; left: 50%; transform: translateX(-50%); opacity: 0.85; } /* racing: clear of the minimap */
+  #sound .pct { font: 800 12px Nunito, sans-serif; min-width: 30px; text-align: right; }
   #err { position: absolute; left: 8px; bottom: 8px; color: #fff; font: 12px monospace; white-space: pre-wrap; }
 </style>
 </head>
@@ -101,7 +109,7 @@
           <option value="auto">Auto (adjusts to keep it smooth)</option>
           <option value="ultra">Ultra</option><option value="high">High</option>
           <option value="medium">Medium</option><option value="low">Low</option><option value="lowest">Lowest</option>
-        </select> · <kbd>G</kbd> shows FPS
+        </select> · <kbd>G</kbd> shows FPS · <kbd>M</kbd> mutes
       </p>
       <p id="gpuWarn" class="gpuwarn" hidden></p>
       <p class="keys"><a id="mapLink" href="map.html" style="color: var(--magenta); font-weight: 800;">Course maps: shortcuts, jump lines and ramps</a></p>
@@ -113,12 +121,49 @@
       </div>
     </div>
   </div>
+  <div id="sound" title="Sound (M mutes)">
+    <button id="muteBtn" aria-label="Mute" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#191535" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9h4l5-4v14l-5-4H4z" fill="#ffdc24"/>
+        <g id="waves"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g>
+        <g id="cross" style="display:none"><path d="M16 9l6 6M22 9l-6 6" stroke="#c61d60"/></g>
+      </svg>
+    </button>
+    <input id="vol" type="range" min="0" max="100" step="1" aria-label="Volume">
+    <span class="pct" id="volPct"></span>
+  </div>
   <div id="err"></div>
 </div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script type="module">
   import { CAST } from './js/palette.js';
   import { create } from './js3d/game.js';
+  import { getSound, setVolume, toggleMuted, onSound } from './js/audio.js';
+
+  // Sound: volume slider + mute toggle (also the M key), saved between visits
+  {
+    const box = document.getElementById('sound'), btn = document.getElementById('muteBtn');
+    const vol = document.getElementById('vol'), pct = document.getElementById('volPct');
+    const show = ({ volume, muted }) => {
+      vol.value = Math.round(volume * 100);
+      pct.textContent = muted ? 'OFF' : Math.round(volume * 100) + '%';
+      box.classList.toggle('muted', muted);
+      btn.setAttribute('aria-pressed', String(muted));
+      btn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      document.getElementById('waves').style.display = muted || volume === 0 ? 'none' : '';
+      document.getElementById('cross').style.display = muted || volume === 0 ? '' : 'none';
+    };
+    show(getSound()); onSound(show);
+    const backToGame = () => document.getElementById('game')?.focus(); // so arrows steer, not move the slider
+    vol.addEventListener('input', () => setVolume(vol.value / 100));
+    vol.addEventListener('change', backToGame);
+    btn.addEventListener('click', () => { toggleMuted(); backToGame(); });
+    addEventListener('keydown', (e) => {
+      const el = e.target;
+      if (e.code !== 'KeyM' || e.repeat || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'range'))) return;
+      toggleMuted(); e.preventDefault();
+    });
+  }
 
   const err = document.getElementById('err');
   addEventListener('error', (e) => { err.textContent += (e.message || e) + '\n'; });

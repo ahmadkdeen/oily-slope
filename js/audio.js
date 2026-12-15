@@ -4,6 +4,26 @@
 
 const MAX_VOICES = 12;
 
+// Player sound settings, shared by every audio instance and saved between visits.
+// setVolume(0..1), setMuted(bool), toggleMuted(), getSound() -> { volume, muted }, onSound(fn)
+const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const sound = {
+  volume: (() => { const v = parseFloat(store && store.getItem('ss-vol')); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8; })(),
+  muted: !!(store && store.getItem('ss-mute') === '1'),
+};
+const instances = new Set();
+const listeners = new Set();
+function soundChanged() {
+  try { if (store) { store.setItem('ss-vol', String(sound.volume)); store.setItem('ss-mute', sound.muted ? '1' : '0'); } } catch (e) { /* ignore */ }
+  for (const a of instances) a._applyLevel();
+  for (const fn of listeners) { try { fn(getSound()); } catch (e) { /* ignore */ } }
+}
+export function getSound() { return { volume: sound.volume, muted: sound.muted }; }
+export function setVolume(v) { sound.volume = Math.min(1, Math.max(0, +v || 0)); if (sound.volume > 0 && sound.muted) sound.muted = false; soundChanged(); }
+export function setMuted(b) { sound.muted = !!b; soundChanged(); }
+export function toggleMuted() { setMuted(!sound.muted); return sound.muted; }
+export function onSound(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
 export function createAudio() {
   let ac = null;
   let master = null, sfxBus = null, rideBus = null;
@@ -16,6 +36,8 @@ export function createAudio() {
   let quiet = null; // shared gain for other riders' sounds
   let out = null;
 
+  // 0.8 was the old fixed master level; the player's volume scales it (squared, so the slider feels even)
+  const level = () => (muted || sound.muted ? 0 : 0.8 * sound.volume * sound.volume);
   function ensure() {
     if (ac || failed) return !!ac;
     try {
@@ -23,7 +45,7 @@ export function createAudio() {
       if (!C) { failed = true; return false; }
       ac = new C();
       master = ac.createGain();
-      master.gain.value = muted ? 0 : 0.8;
+      master.gain.value = level();
       const comp = ac.createDynamicsCompressor();
       comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 6;
       comp.attack.value = 0.003; comp.release.value = 0.2;
@@ -154,7 +176,7 @@ export function createAudio() {
     } catch (e) { out = null; /* never throw from audio */ }
   }
 
-  return {
+  const api = {
     resume() {
       if (!ensure()) return;
       try {
@@ -210,13 +232,19 @@ export function createAudio() {
         ride.rumbleFilter.frequency.setTargetAtTime(110 + 200 * s, t, 0.1);
       } catch (e) { /* ignore */ }
     },
-    mute(b) {
+    mute(b) { // this instance only (used when a race is torn down); the player's mute is setMuted()
       muted = !!b;
-      if (master && ac) { try { master.gain.setTargetAtTime(muted ? 0 : 0.8, ac.currentTime, 0.02); } catch (e) { /* ignore */ } }
+      if (muted) instances.delete(api); else instances.add(api);
+      api._applyLevel();
+    },
+    _applyLevel() {
+      if (master && ac) { try { master.gain.setTargetAtTime(level(), ac.currentTime, 0.02); } catch (e) { /* ignore */ } }
     },
     play, // extra: play a named sfx directly (test page buttons)
     get state() { return ac ? ac.state : failed ? 'unavailable' : 'idle'; },
     get voices() { return voices; },
     get riding() { return !!ride; },
   };
+  instances.add(api);
+  return api;
 }
