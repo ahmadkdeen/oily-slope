@@ -358,6 +358,21 @@ const ICON_ROWS = {
     'kBk.........',
     '.k..........',
   ],
+  // v2.8: Oil Can, a green oiler can with a spout and an oil-drop label
+  'Oil Can': [
+    '........kk..',
+    '.......kWWk.',
+    '......kWWk..',
+    '..kkkkkWk...',
+    '.kDDDDDDDk..',
+    '.kGLGGGGDk..',
+    '.kGLkkkGDk..',
+    '.kGLkYkGDk..',
+    '.kGLkkkGDk..',
+    '.kGGGGGGDk..',
+    '.kDDDDDDDk..',
+    '..kkkkkkk...',
+  ],
   Boost: [
     '......kkk...',
     '.....kYYk...',
@@ -380,13 +395,14 @@ const ICON_MAP = {
 // Bottle uses oil yellow: remap Y/H for bottle so it reads as oil, not skin.
 const BOTTLE_MAP = { ...ICON_MAP, Y: PAL.yellow, H: PAL.paleYellow, O: PAL.orange };
 const BOOST_MAP = { ...ICON_MAP, Y: PAL.yellow };
+const OIL_MAP = { ...ICON_MAP, G: '#7bea38', L: '#c8ff9a', D: '#3c8f2a', W: '#d9d9d9', Y: '#1a1208' };
 const iconCache = new Map();
 function icon(name) {
   let c = iconCache.get(name);
   if (c) return c;
   const rows = ICON_ROWS[name];
   if (!rows) return null;
-  const map = name === 'Bottle' ? BOTTLE_MAP : name === 'Boost' ? BOOST_MAP : ICON_MAP;
+  const map = name === 'Bottle' ? BOTTLE_MAP : name === 'Boost' ? BOOST_MAP : name === 'Oil Can' ? OIL_MAP : ICON_MAP;
   c = newCanvas(12, 12);
   const g = c.getContext('2d');
   rows.forEach((row, y) => {

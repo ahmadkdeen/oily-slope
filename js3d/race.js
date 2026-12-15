@@ -256,8 +256,9 @@ const HITS = {
   stick:  { lv: 3, pts: 200, power: 0.8,  hard: true,  act: 'stick' },
   bottle: { lv: 4, pts: 250, power: 0.9,  hard: true,  act: 'stick' }, // melee swing
   oil:    { lv: 5, pts: 300, power: 1.0,  hard: true,  act: 'stick' }, // melee swing
-  bottleThrow: { knock: 5.0, mul: 0.75, pts: 200, down: 0.25, wob: 0.8, power: 0.7, hard: true },
-  oilThrow:    { knock: 5.0, mul: 0.75, pts: 225, down: 0.25, wob: 0.8, power: 0.7, hard: true },
+  // v2.8: a bottle or can that connects always wipes the rider out (was a 25% chance)
+  bottleThrow: { knock: 5.0, mul: 0.75, pts: 200, down: 1.0, wob: 0.8, power: 0.8, hard: true },
+  oilThrow:    { knock: 5.0, mul: 0.75, pts: 225, down: 1.0, wob: 0.8, power: 0.85, hard: true },
   slick:       { knock: 0.0, mul: 0.92, pts: 100, down: 0.00, wob: 1.3, power: 0.3, hard: false },
 };
 const MELEE = ['shove', 'punch', 'kick', 'stick', 'bottle', 'oil'];
@@ -982,6 +983,7 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
       const spd = clamp(vBefore / 30, 0.5, 1.5);
       pDown = H.lv >= 2 ? (T.DOWN_BASE + T.DOWN_LV * (H.lv - 2)) * spd : 0;
       if (offBalance) pDown = H.lv >= 2 ? 1 : 0.15 + 0.2 * H.lv;
+      if (H.lv >= 3) pDown = 1; // v2.8: the Stick (and anything above it) always wipes the rider out
     } else if (kind === 'slick') pDown = clamp(0.15 + 0.5 * (v.speed - 18) / 22 + 0.3 * Math.abs(v.steer), 0.1, 0.75);
     else pDown = offBalance ? 1 : H.down;
     if (pDown > 0 && (pDown >= 1 || crng() < pDown)) down = crash(vi, dir, kind === 'slick' ? 'slick' : 'hit');

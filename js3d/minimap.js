@@ -59,7 +59,14 @@ export function createMinimap(world, colorsFor = () => ({ main: '#ffffff' })) {
   }
 
   const branchById = new Map((world.branches || []).map((b) => [b.id, b]));
-  let callout = null; // { text, name, col, t0 }
+  let callout = null; // { text, name, col, t0, tip }
+  // v2.8: what each weapon does, shown under the upgrade / downgrade callout
+  const TIP = {
+    'Shove': 'F PUSHES A RIDER BESIDE YOU', 'Punch': 'F PUNCHES A RIDER BESIDE YOU', 'Kick': 'F KICKS: CAN KNOCK RIDERS DOWN',
+    'Stick': 'F SWINGS: EVERY HIT WIPES THEM OUT', 'Bottle': 'F THROWS AT A RIDER AHEAD: A HIT WIPES THEM OUT',
+    'Oil Can': 'F THROWS: HIT = WIPEOUT, MISS = OIL SLICK ON THE TRACK',
+  };
+  const tipOf = (item) => TIP[item] || '';
   let clock = 0;
 
   return {
@@ -68,13 +75,13 @@ export function createMinimap(world, colorsFor = () => ({ main: '#ffffff' })) {
       const trickEv = (race.events || []).find((e) => e.type === 'trickReward' && e.id === humanId);
       for (const e of race.events || []) {
         if (e === trickEv) {
-          callout = { text: `NEW TRICK: ${String(e.trick).toUpperCase()}`, name: `COMBAT UPGRADE  LV ${e.level}  ${String(e.item).toUpperCase()}`, col: PAL.lime, t0: clock };
+          callout = { text: `NEW TRICK: ${String(e.trick).toUpperCase()}`, name: `COMBAT UPGRADE  LV ${e.level}  ${String(e.item).toUpperCase()}`, col: PAL.lime, t0: clock, tip: tipOf(e.item) };
         } else if (trickEv && e.type === 'pickup') {
           // the trick reward callout already covers this upgrade
         } else if (e.id === humanId && e.type === 'pickup' && e.upgrade && e.item) {
-          callout = { text: 'COMBAT UPGRADE', name: `LV ${e.level}  ${String(e.item).toUpperCase()}`, col: PAL.lime, t0: clock };
+          callout = { text: 'COMBAT UPGRADE', name: `LV ${e.level}  ${String(e.item).toUpperCase()}`, col: PAL.lime, t0: clock, tip: tipOf(e.item) };
         } else if (e.id === humanId && e.type === 'downgrade') {
-          callout = { text: 'COMBAT DOWNGRADE', name: `LV ${e.level}  ${String(e.item || 'SHOVE').toUpperCase()}`, col: PAL.orange, t0: clock };
+          callout = { text: 'COMBAT DOWNGRADE', name: `LV ${e.level}  ${String(e.item || 'SHOVE').toUpperCase()}`, col: PAL.orange, t0: clock, tip: tipOf(e.item || 'Shove') };
         } else if (e.type === 'route' && e.id === humanId && e.branch != null) {
           const b = branchById.get(e.branch) || {};
           const kind = e.kind || b.kind;
@@ -95,9 +102,10 @@ export function createMinimap(world, colorsFor = () => ({ main: '#ffffff' })) {
       if (human) dot(ctx, human, true, t);
       if (callout) {
         const a = clock - callout.t0;
-        if (a > 2.4) { callout = null; return; }
+        const life = callout.tip ? 3.4 : 2.4;
+        if (a > life) { callout = null; return; }
         const pop = a < 0.3 ? 0.6 + a / 0.75 : 1;
-        const alpha = a > 1.9 ? 1 - (a - 1.9) / 0.5 : 1;
+        const alpha = a > life - 0.5 ? 1 - (a - (life - 0.5)) / 0.5 : 1;
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(W / 2, 74);
@@ -111,6 +119,11 @@ export function createMinimap(world, colorsFor = () => ({ main: '#ffffff' })) {
           ctx.font = '11px "Lilita One", sans-serif';
           ctx.lineWidth = 3; ctx.strokeText(callout.name, 0, 13);
           ctx.fillStyle = PAL.cream; ctx.fillText(callout.name, 0, 13);
+        }
+        if (callout.tip) {
+          ctx.font = '9px "Lilita One", sans-serif';
+          ctx.lineWidth = 3; ctx.strokeText(callout.tip, 0, 25);
+          ctx.fillStyle = PAL.yellow; ctx.fillText(callout.tip, 0, 25);
         }
         ctx.restore();
       }
