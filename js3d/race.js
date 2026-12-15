@@ -2097,35 +2097,48 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
         // body height on the ground 12 m ahead
         const sp = Math.max(0, r.speed) + T.THROW_V;
         const bx = pos.x + fx * 1.0, by = pos.y + 1.4, bz = pos.z + fz * 1.0;
+        // v2.7 aim assist: a wide cone ahead (about +-25 degrees, 2..32 m), the easiest target
+        // (near and central) wins; the throw goes straight at where they will be, and the bottle
+        // homes in a little in flight (see stepProjectiles)
         let tgt = -1, tb = 1e9;
         for (let j = 0; j < n; j++) {
           if (j === i || R[j].crashed > 0 || R[j].finished) continue;
           relTo(i, j);
-          if (rel.along > 3 && rel.along < 24 && Math.abs(rel.side) < 1.5 + rel.along * 0.08 && rel.along < tb) { tb = rel.along; tgt = j; }
+          if (rel.along < 2 || rel.along > 32 || Math.abs(rel.side) > 2.5 + rel.along * 0.75) continue;
+          const score = rel.along + 2.5 * Math.abs(rel.side);
+          if (score < tb) { tb = score; tgt = j; }
         }
-        let tf, dy, side = 0;
+        let vx, vz, vyT;
         if (tgt >= 0) {
-          const o = R[tgt]; relTo(i, tgt);
-          const close = Math.max(4, sp - Math.max(0, o.vel.x * fx + o.vel.z * fz));
-          tf = clamp((rel.along - 1) / close, 0.15, 1.5);
-          dy = o.pos.y + o.vel.y * tf + 1.0 - by;
-          side = rel.side + (o.vel.x * rx + o.vel.z * rz) * tf;
+          const o = R[tgt];
+          // lead the target: solve the flight time against the throw speed (3 fixed-point passes)
+          let tf = 0.5, px = o.pos.x, py = o.pos.y, pz = o.pos.z;
+          for (let it = 0; it < 3; it++) {
+            px = o.pos.x + o.vel.x * tf; pz = o.pos.z + o.vel.z * tf; py = o.pos.y + (o.air ? o.vel.y * tf : 0);
+            tf = clamp(Math.hypot(px - bx, pz - bz) / sp, 0.12, 1.6);
+          }
+          vx = (px - bx) / tf; vz = (pz - bz) / tf;
+          vyT = clamp((py + 1.0 - by) / tf + 0.5 * 9.8 * tf, -12, 10);
         } else {
-          tf = 12 / T.THROW_V;
-          dy = world.heightAt(pos.x + fx * (12 + r.speed * tf), pos.z + fz * (12 + r.speed * tf)) + 1.0 - by;
+          const tf = 12 / T.THROW_V;
+          const dy = world.heightAt(pos.x + fx * (12 + r.speed * tf), pos.z + fz * (12 + r.speed * tf)) + 1.0 - by;
+          vx = fx * sp; vz = fz * sp; vyT = clamp(dy / tf + 0.5 * 9.8 * tf, -12, 9);
         }
-        const vyT = clamp(dy / tf + 0.5 * 9.8 * tf, -12, 9);
-        const vs = clamp(side / tf, -4, 4);
         race.projectiles.push({
           pos: { x: bx, y: by, z: bz },
-          vel: { x: fx * sp + rx * vs, y: vyT, z: fz * sp + rz * vs },
-          kind: oil ? 'oil' : 'bottle', owner: r.id, life: 2.5,
+          vel: { x: vx, y: vyT, z: vz },
+          kind: oil ? 'oil' : 'bottle', owner: r.id, life: 2.5, target: tgt >= 0 ? R[tgt].id : null,
         });
         r.action = { type: 'throw', t: 0, dir: 1, weapon: r.item, id: ++p.actSeq };
         p.actionDur = 0.4;
         p.stats.throws++;
         emit({ type: 'throw', id: r.id, kind: oil ? 'oil' : 'bottle' });
         r.ammo--;
+        // v2.7: out of throws = down one weapon (Oil Can -> a fresh set of Bottles, Bottle -> Stick)
+        if (r.ammo <= 0) {
+          downgrade(i);
+          if (r.level >= 4) r.ammo = THROWS;
+        }
       }
     }
 
@@ -2182,7 +2195,31 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
     for (let k = pr.length - 1; k >= 0; k--) {
       const b = pr[k];
       const bx0 = b.pos.x, by0 = b.pos.y, bz0 = b.pos.z;
+      // v2.7 guided throw: a bottle locked on a rider turns toward them (max 4 rad/s), keeps at
+      // least 8 m/s on them, and its arc is re-solved each step to arrive at body height, so a
+      // rider pulling away or curving is still hit; a sharp dodge late in the flight can escape
+      let guided = false;
+      if (b.target != null && !b.visual) {
+        const o = R.find((q) => q.id === b.target);
+        if (o && o.crashed <= 0 && !o.finished) {
+          const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, hd = Math.hypot(dx, dz);
+          let hs = Math.hypot(b.vel.x, b.vel.z);
+          if (hs > 1 && dx * b.vel.x + dz * b.vel.z > 0) { // only while the rider is still ahead of it
+            const ospd = Math.hypot(o.vel.x, o.vel.z);
+            hs = Math.max(hs, ospd + 8);
+            const cur = Math.atan2(b.vel.x, b.vel.z), want = Math.atan2(dx, dz);
+            const turn = clamp(wrap(want - cur), -4 * dt, 4 * dt);
+            b.vel.x = Math.sin(cur + turn) * hs; b.vel.z = Math.cos(cur + turn) * hs;
+            const close = Math.max(3, hs - Math.max(0, (o.vel.x * dx + o.vel.z * dz) / Math.max(hd, 0.01)));
+            const tgo = clamp(hd / close, 0.05, 1.5);
+            const dyB = o.pos.y + (o.air ? o.vel.y * tgo : 0) + 1.0 - b.pos.y;
+            b.vel.y = clamp(dyB / tgo + 0.5 * 9.8 * tgo, -14, 12);
+            guided = true;
+          }
+        }
+      }
       b.vel.y -= 9.8 * dt;
+      if (guided && b.pos.y + b.vel.y * dt < world.heightAt(b.pos.x, b.pos.z) + 0.3) b.vel.y = Math.max(b.vel.y, 0); // skim, don't smash into a bump
       b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; b.pos.z += b.vel.z * dt;
       b.life -= dt;
       let hit = false;
@@ -2200,7 +2237,7 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
           let t = l2 > 1e-9 ? -(ax * dx + ay * dy + az * dz) / l2 : 0;
           t = clamp(t, 0, 1);
           const cx = ax + dx * t, cy = (ay + dy * t) * 0.7, cz = az + dz * t;
-          if (cx * cx + cy * cy + cz * cz > 0.8 * 0.8) continue;
+          if (cx * cx + cy * cy + cz * cz > 0.95 * 0.95) continue; // v2.7: was 0.8
           const oi = R.findIndex((q) => q.id === b.owner);
           const side = (b.pos.x - o.pos.x) * Math.cos(R[oi].yaw) - (b.pos.z - o.pos.z) * Math.sin(R[oi].yaw);
           applyHit(j, oi, b.kind === 'oil' ? 'oilThrow' : 'bottleThrow', side <= 0 ? 1 : -1);
