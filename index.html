@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slippery Slope · Oily Party</title>
+<meta property="og:title" content="Oily Slippery Slope">
+<meta property="og:description" content="Oil up, bomb the mountain, beat the crew to the beach. A downhill bike racer for 1-4 players.">
+<meta property="og:image" content="https://ahmadkdeen.github.io/slippery-slope/art/splash.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="image" href="art/splash.webp">
 <meta name="claude:search" content="A 3D downhill mountain bike racing minigame where Slippery Slope: four oiled-up beach guys bomb down a mountainside from pine forest and sea cliffs to a finish on the beach. Players steer the bike through berms, gullies and open meadows, kick, punch and throw bottles at rivals, and pull tricks like Superman off dirt kickers. Arcade combat downhill racer in the spirit of classic PS2 bike games.">
 <script>
   // Keyboard focus for embedded viewers: clicking anywhere focuses the game.
@@ -52,11 +57,15 @@
   .cast button.taken { opacity: 0.35; }
   .gfxrow select { font: 800 13px Nunito, sans-serif; border: 2px solid var(--ink); border-radius: 6px; padding: 1px 4px; background: #fffdeb; }
   .gpuwarn { background: #ffe1e1; border: 2px solid var(--ink); border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 13px; margin: 6px 0; }
-  #game.idle { background:
-    radial-gradient(ellipse 120% 70% at 50% 115%, #ffb36b 0%, #ff7f6e 30%, transparent 62%),
-    linear-gradient(180deg, #2a2a6e 0%, #5a4fa6 45%, #ff9a7a 80%, #ffcf6e 100%); }
-  #game.idle::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: #2f7d4f;
-    clip-path: polygon(0 60%, 18% 28%, 30% 48%, 46% 8%, 62% 42%, 74% 20%, 100% 55%, 100% 100%, 0 100%); }
+  #game.idle { background: #3a8fe0 url(art/splash.webp) center / cover no-repeat; }
+  /* title screen: the full splash art and a Play button; then the menu over a dimmed copy of it */
+  #menu { border-radius: 10px; transition: background 0.25s; }
+  #menu:not(.title) { background: rgba(16, 14, 44, 0.5); backdrop-filter: blur(3px); }
+  #menu.title .panel { display: none; }
+  #titlePlay { display: none; position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%);
+    font-size: clamp(20px, 3.4vw, 40px); padding: 0.2em 1.6em; }
+  #menu.title #titlePlay { display: block; animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateX(-50%) translateY(-5px); } }
   .tracks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: -4px 0 14px; }
   .tracks button { font: 15px 'Lilita One', sans-serif; color: var(--ink); border: 3px solid var(--ink); border-radius: 10px;
     padding: 6px 4px 5px; cursor: pointer; line-height: 1.05; }
@@ -80,6 +89,7 @@
 <div id="stage">
   <div id="game" tabindex="0"></div>
   <div id="menu">
+    <button class="go" id="titlePlay">&#9654; Play</button>
     <div class="panel">
       <h1>Slippery Slope</h1>
       <p class="sub" id="sub">An Oily Party minigame. Oil up, bomb the mountain, beat the crew to the beach.</p>
@@ -316,9 +326,17 @@
   function randomCode4() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[(Math.random() * A.length) | 0]; return s; }
 
   document.getElementById('go').onclick = () => start(false);
-  addEventListener('keydown', (e) => { if (e.code === 'Enter' && !menu.classList.contains('hidden') && !lobby && document.activeElement !== $('code')) start(false); });
+  addEventListener('keydown', (e) => { if (e.code === 'Enter' && !menu.classList.contains('hidden') && !menu.classList.contains('title') && !lobby && document.activeElement !== $('code')) start(false); });
   const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '');
   if (params.has('play')) start(false); else start(true);
+  // Title screen on a fresh visit (not for ?play or an invite link): the splash art, then the menu.
+  if (!params.has('play') && roomParam.length !== 4) {
+    menu.classList.add('title');
+    const leaveTitle = () => { menu.classList.remove('title'); removeEventListener('keydown', titleKey); };
+    const titleKey = (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); leaveTitle(); } };
+    $('titlePlay').onclick = leaveTitle;
+    addEventListener('keydown', titleKey);
+  }
   if (roomParam.length === 4) { $('net').classList.remove('hidden'); enter(roomParam); }
 </script>
 </body>
