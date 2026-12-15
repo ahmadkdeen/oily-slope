@@ -1,4 +1,4 @@
-﻿# Slippery Slope
+﻿# Oily Slope
 
 An Oily Party minigame: a 3D downhill bike race with the Oily Freak crew. Four tracks, combat, tricks and online races for up to 4 players.
 

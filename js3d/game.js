@@ -1,4 +1,4 @@
-// Slippery Slope (Oily Party): game loop, chase camera, input and HUD overlay.
+// Oily Slope (Oily Party): game loop, chase camera, input and HUD overlay.
 // Oily Party entry point: create({ container, players, seed, onFinish }).
 import * as THREE from 'three';
 import { W, H, CAST } from '../js/palette.js';
@@ -37,7 +37,7 @@ const blankInput = () => ({ left: false, right: false, up: false, down: false, t
   attack: false, throw: false, boost: false, trick1: false, trick2: false, trick3: false });
 
 export const meta = {
-  name: 'Slippery Slope',
+  name: 'Oily Slope',
   hint: () => 'Race down the mountain to the beach! Arrows ride, Space hops and tricks, F attacks',
   bubble: (d) => (d && d.done ? 'Wipeout city!' : 'First one to the sand wins!'),
 };

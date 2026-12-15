@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slippery Slope · Oily Party</title>
-<meta property="og:title" content="Oily Slippery Slope">
+<title>Oily Slope · Oily Party</title>
+<meta property="og:title" content="Oily Slope">
 <meta property="og:description" content="Oil up, bomb the mountain, beat the crew to the beach. A downhill bike racer for 1-4 players.">
 <meta property="og:image" content="https://ahmadkdeen.github.io/slippery-slope/art/splash.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" as="image" href="art/splash.webp">
-<meta name="claude:search" content="A 3D downhill mountain bike racing minigame where Slippery Slope: four oiled-up beach guys bomb down a mountainside from pine forest and sea cliffs to a finish on the beach. Players steer the bike through berms, gullies and open meadows, kick, punch and throw bottles at rivals, and pull tricks like Superman off dirt kickers. Arcade combat downhill racer in the spirit of classic PS2 bike games.">
+<meta name="claude:search" content="A 3D downhill mountain bike racing minigame, Oily Slope: four oiled-up beach guys bomb down a mountainside from pine forest and sea cliffs to a finish on the beach. Players steer the bike through berms, gullies and open meadows, kick, punch and throw bottles at rivals, and pull tricks like Superman off dirt kickers. Arcade combat downhill racer in the spirit of classic PS2 bike games.">
 <script>
   // Keyboard focus for embedded viewers: clicking anywhere focuses the game.
   addEventListener('pointerdown', () => document.getElementById('game')?.focus());
@@ -91,7 +91,7 @@
   <div id="menu">
     <button class="go" id="titlePlay">&#9654; Play</button>
     <div class="panel">
-      <h1>Slippery Slope</h1>
+      <h1>Oily Slope</h1>
       <p class="sub" id="sub">An Oily Party minigame. Oil up, bomb the mountain, beat the crew to the beach.</p>
       <div class="cast" id="cast"></div>
       <div class="tracks" id="tracks"></div>
@@ -320,7 +320,7 @@
   $('leave').onclick = async () => { if (lobby) await lobby.leave(); lobby = null; $('netLobby').classList.add('hidden'); $('netJoin').classList.remove('hidden');
     for (const b of castEl.children) b.classList.remove('taken'); renderTracks(false); history.replaceState(null, '', location.pathname); };
   $('copy').onclick = async () => {
-    const text = `Race me in Slippery Slope! ${location.origin}${location.pathname}?room=${lobby.code}`;
+    const text = `Race me in Oily Slope! ${location.origin}${location.pathname}?room=${lobby.code}`;
     try { await navigator.clipboard.writeText(text); netMsg('Copied. Send it with the game link.'); } catch { netMsg(text); }
   };
   function randomCode4() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[(Math.random() * A.length) | 0]; return s; }
