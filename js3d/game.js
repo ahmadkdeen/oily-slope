@@ -461,28 +461,40 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
         hitFx.shake = Math.max(hitFx.shake, 0.12 + power * 0.25);
       }
       if (pos && (mine || Math.hypot(pos.x - focus().pos.x, pos.z - focus().pos.z) < 25)) {
-        hitFx.words.push({ text: WORDS[e.kind] || 'POW!', col: WORD_COL[e.kind] || '#ffdc24', pos: { ...pos }, age: 0, size: 14 + power * 10, taken: e.target === me });
+        hitFx.words.push({ text: WORDS[e.kind] || 'POW!', col: WORD_COL[e.kind] || '#ffdc24', pos: { ...pos }, age: 0, size: 10 + power * 5, taken: e.target === me });
       }
     }
   }
   const projV = new THREE.Vector3();
   function drawWords(ctx, dt) {
     hitFx.words = hitFx.words.filter((w) => (w.age += dt) < 0.9);
+    if (hitFx.words.length > 3) hitFx.words.splice(0, hitFx.words.length - 3); // at most 3 on screen
+    const placed = wordBoxes; placed.length = 0;
     for (const w of hitFx.words) {
       projV.set(w.pos.x, w.pos.y + 0.6 + w.age * 1.2, w.pos.z).project(camera);
       if (projV.z > 1) continue;
-      const x = Math.round((projV.x * 0.5 + 0.5) * W), y = Math.round((-projV.y * 0.5 + 0.5) * H);
-      const pop = w.age < 0.12 ? 1.6 - w.age * 5 : 1;
+      const x = Math.round((projV.x * 0.5 + 0.5) * W);
+      let y = Math.round((-projV.y * 0.5 + 0.5) * H);
+      // keep clear of earlier words: step up past any box this one would overlap
+      const hw = w.text.length * w.size * 0.3 + 4, hh = w.size * 0.6 + 2;
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (const b of placed) if (Math.abs(b.x - x) < b.hw + hw && Math.abs(b.y - y) < b.hh + hh) { y = b.y - b.hh - hh; moved = true; }
+        if (!moved) break;
+      }
+      placed.push({ x, y, hw, hh });
+      const pop = w.age < 0.12 ? 1.3 - w.age * 2.5 : 1;
       ctx.save();
       ctx.globalAlpha = w.age > 0.6 ? (0.9 - w.age) / 0.3 : 1;
       ctx.translate(x, y); ctx.rotate(-0.12);
       ctx.font = `${Math.round(w.size * pop)}px "Lilita One", sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4; ctx.strokeStyle = '#191535'; ctx.strokeText(w.text, 0, 0);
+      ctx.lineWidth = 3; ctx.strokeStyle = '#191535'; ctx.strokeText(w.text, 0, 0);
       ctx.fillStyle = w.col; ctx.fillText(w.text, 0, 0);
       ctx.restore();
     }
   }
+  const wordBoxes = [];
 
   function step(dt) {
     if (hitFx.stop > 0) { hitFx.stop -= dt; updateCamera(dt); return; } // hit-stop: world freezes briefly

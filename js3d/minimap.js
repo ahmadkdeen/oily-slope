@@ -108,22 +108,22 @@ export function createMinimap(world, colorsFor = () => ({ main: '#ffffff' })) {
         const alpha = a > life - 0.5 ? 1 - (a - (life - 0.5)) / 0.5 : 1;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.translate(W / 2, 74);
+        ctx.translate(W / 2, 98); // v2.8: below the trick banner / WIPEOUT row, never on it
         ctx.scale(pop, pop);
         ctx.textAlign = 'center';
-        ctx.font = '20px "Lilita One", sans-serif';
+        ctx.font = '14px "Lilita One", sans-serif';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = 4; ctx.strokeStyle = PAL.ink; ctx.strokeText(callout.text, 0, 0);
+        ctx.lineWidth = 3; ctx.strokeStyle = PAL.ink; ctx.strokeText(callout.text, 0, 0);
         ctx.fillStyle = callout.col; ctx.fillText(callout.text, 0, 0);
         if (callout.name) {
-          ctx.font = '11px "Lilita One", sans-serif';
-          ctx.lineWidth = 3; ctx.strokeText(callout.name, 0, 13);
-          ctx.fillStyle = PAL.cream; ctx.fillText(callout.name, 0, 13);
+          ctx.font = '9px "Lilita One", sans-serif';
+          ctx.lineWidth = 3; ctx.strokeText(callout.name, 0, 10);
+          ctx.fillStyle = PAL.cream; ctx.fillText(callout.name, 0, 10);
         }
         if (callout.tip) {
           ctx.font = '9px "Lilita One", sans-serif';
-          ctx.lineWidth = 3; ctx.strokeText(callout.tip, 0, 25);
-          ctx.fillStyle = PAL.yellow; ctx.fillText(callout.tip, 0, 25);
+          ctx.lineWidth = 3; ctx.strokeText(callout.tip, 0, 20);
+          ctx.fillStyle = PAL.yellow; ctx.fillText(callout.tip, 0, 20);
         }
         ctx.restore();
       }

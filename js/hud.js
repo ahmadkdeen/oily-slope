@@ -521,7 +521,21 @@ export function createHud(opts = {}) {
     return me || null;
   }
 
-  function add(p) { popups.push({ t: clock, ...p }); if (popups.length > 14) popups.shift(); }
+  // v2.8 layout: each kind of message has its own row band and stacks inside it, so nothing
+  // is drawn on top of anything else: points 20..50, headline (trick banner / WIPEOUT) 58..84,
+  // combat callout (minimap.js) 94..118, small toasts (OUCH, SPEED KICK, pickups) right of centre from 116 down.
+  const LANE = { pts: { y0: 24, dy: 13, max: 3 }, toast: { y0: 124, dy: 16, max: 3 } };
+  // toasts sit right of centre: the middle is where your rider and the hit words over them are
+  const TOAST_X = Math.round(W / 2 + 92);
+  const laneOf = (p) => (p.kind === 'pts' ? 'pts' : p.kind === 'word' || p.kind === 'pickup' ? 'toast' : null);
+  function add(p) {
+    p.lane = laneOf(p);
+    if (p.lane) { // drop the oldest of that lane beyond its max
+      const same = popups.filter((q) => q.lane === p.lane && clock - q.t < q.life);
+      if (same.length >= LANE[p.lane].max) popups.splice(popups.indexOf(same[0]), 1);
+    }
+    popups.push({ t: clock, ...p }); if (popups.length > 14) popups.shift();
+  }
 
   function onEvent(ev, race) {
     const me = focusId;
@@ -532,7 +546,7 @@ export function createHud(opts = {}) {
         if (!mine || !ev.amount) break;
         {
           const n = popups.filter((p) => p.kind === 'pts' && clock - p.t < 0.15).length;
-          add({ kind: 'pts', text: `+${ev.amount} PTS`, sub: ev.text && !trick ? String(ev.text).toUpperCase() : '', x: W / 2, y: 26 + n * 14, life: 1.4 });
+          add({ kind: 'pts', text: `+${ev.amount} PTS`, sub: ev.text && !trick ? String(ev.text).toUpperCase() : '', x: W / 2, y: 0, life: 1.4 }); void n;
         }
         break;
       case 'trick':
@@ -542,14 +556,14 @@ export function createHud(opts = {}) {
         break;
       case 'land':
         if (ev.id === me) {
-          if (combo > 1 && ev.clean) add({ kind: 'word', text: 'NAILED IT!', x: W / 2, y: 40, life: 1.0, color: PAL.lime, size: 16 });
+          if (combo > 1 && ev.clean) add({ kind: 'word', text: 'NAILED IT!', x: TOAST_X, y: 0, life: 1.0, color: PAL.lime, size: 12 });
           combo = 0;
         }
         break;
       case 'crash':
         if (ev.id === me) {
           combo = 0; trick = null; shakeT = clock;
-          add({ kind: 'big', text: 'WIPEOUT!', x: W / 2, y: 62, life: 1.7, color: PAL.pink, color2: PAL.magenta });
+          add({ kind: 'big', text: 'WIPEOUT!', x: W / 2, y: 58, life: 1.7, color: PAL.pink, color2: PAL.magenta });
         }
         break;
       case 'hit': {
@@ -558,17 +572,17 @@ export function createHud(opts = {}) {
         const victimId = ev.target ?? ev.id;
         if (victimId === me && me != null && ev.by !== me) {
           flashT = clock;
-          add({ kind: 'word', text: 'OUCH!', x: W / 2, y: 120, life: 0.8, color: PAL.pink, size: 16 });
+          add({ kind: 'word', text: 'OUCH!', x: TOAST_X, y: 0, life: 0.8, color: PAL.pink, size: 12 });
         }
         break;
       }
       case 'pickup':
         if (!mine) break;
-        add({ kind: 'pickup', text: `GOT ${String(ev.kind || '').toUpperCase()}`, icon: ev.kind, x: W / 2, y: 132, life: 1.4 });
+        add({ kind: 'pickup', text: `GOT ${String(ev.kind || '').toUpperCase()}`, icon: ev.kind, x: TOAST_X, y: 0, life: 1.4 });
         break;
       case 'trickBoost':
         if (!mine) break;
-        add({ kind: 'word', text: 'SPEED KICK!', x: W / 2, y: 140, life: 0.8, color: PAL.aqua, size: 16 });
+        add({ kind: 'word', text: 'SPEED KICK!', x: TOAST_X, y: 0, life: 0.8, color: PAL.aqua, size: 12 });
         break;
       case 'finish':
         if (ev.id === me) { finishT = clock; finishPlace = ev.place || 0; }
@@ -770,6 +784,14 @@ export function createHud(opts = {}) {
   }
 
   function drawPopups(ctx, t) {
+    // stack each lane: the newest sits at the lane's start, older ones step away from it
+    const slotY = { pts: LANE.pts.y0, toast: LANE.toast.y0 };
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const p = popups[i];
+      if (!p.lane || clock - p.t >= p.life) continue;
+      p.y += (slotY[p.lane] - p.y) * (p.y === 0 ? 1 : 0.35); // ease into its slot (first frame: snap)
+      slotY[p.lane] += p.lane === 'pts' ? (p.sub ? 22 : LANE.pts.dy) : LANE.toast.dy;
+    }
     for (const p of popups) {
       const age = clock - p.t;
       const k = age / p.life;
@@ -777,10 +799,10 @@ export function createHud(opts = {}) {
       ctx.save();
       ctx.globalAlpha = clamp(fade, 0, 1);
       if (p.kind === 'pts') {
-        const y = p.y - age * 16;
-        const pop = age < 0.18 ? 1 + (0.18 - age) * 3 : 1;
-        text(ctx, p.text, p.x, y, { font: FONT_DISPLAY, size: Math.round(16 * pop), fill: PAL.yellow, fill2: PAL.orange, ow: 1, shadow: 1, shadowColor: PAL.magenta, align: 'center' });
-        if (p.sub) text(ctx, p.sub, p.x, y + 15, { font: PX, size: 7, fill: PAL.cream, ow: 1, align: 'center' });
+        const y = p.y;
+        const pop = age < 0.15 ? 1 + (0.15 - age) * 2 : 1;
+        text(ctx, p.text, p.x, y, { font: FONT_DISPLAY, size: Math.round(12 * pop), fill: PAL.yellow, fill2: PAL.orange, ow: 1, shadow: 1, shadowColor: PAL.magenta, align: 'center' });
+        if (p.sub) text(ctx, p.sub, p.x, y + 12, { font: PX, size: 7, fill: PAL.cream, ow: 1, align: 'center' });
       } else if (p.kind === 'hit') {
         const s = age < 0.12 ? Math.round((1.5 - age * 4) * 8) / 8 : 1;
         const sz = Math.round(18 * s);
@@ -789,11 +811,11 @@ export function createHud(opts = {}) {
         ctx.drawImage(b, Math.round(p.x - b.width / 2), Math.round(p.y - b.height / 2));
         text(ctx, p.text, p.x, p.y - Math.round(capH({ font: FONT_DISPLAY, size: sz }) / 2), { font: FONT_DISPLAY, size: sz, fill: p.color === PAL.yellow ? PAL.pink : PAL.cream, ow: 1, shadow: 1, shadowColor: PAL.ink, align: 'center' });
       } else if (p.kind === 'big') {
-        const sz = age < 0.3 ? Math.round(30 + (0.3 - age) * 40) : 30;
+        const sz = age < 0.25 ? Math.round(20 + (0.25 - age) * 24) : 20;
         const jx = age < 0.5 ? Math.round(Math.sin(age * 70) * 3) : 0;
         text(ctx, p.text, p.x + jx, p.y, { font: FONT_DISPLAY, size: sz, fill: p.color, fill2: p.color2, ow: 2, shadow: 2, align: 'center' });
       } else if (p.kind === 'pickup') {
-        const y = p.y - Math.round(Math.min(age, 0.3) * 20);
+        const y = Math.round(p.y) - 5;
         const tw = textW(p.text, { font: PX, size: 7, outline: null });
         const ic = icon(p.icon);
         const total = tw + (ic ? 16 : 0) + 10;
@@ -802,8 +824,8 @@ export function createHud(opts = {}) {
         if (ic) ctx.drawImage(ic, x0 + 4, y + 3);
         text(ctx, p.text, x0 + (ic ? 19 : 5), y + 6, { font: PX, size: 7, fill: PAL.magenta, outline: null });
       } else {
-        const y = p.y - age * 10;
-        text(ctx, p.text, p.x, y, { font: FONT_DISPLAY, size: p.size || 16, fill: p.color || PAL.cream, ow: 1, shadow: 1, align: 'center' });
+        const y = Math.round(p.y);
+        text(ctx, p.text, p.x, y, { font: FONT_DISPLAY, size: p.size || 12, fill: p.color || PAL.cream, ow: 1, shadow: 1, align: 'center' });
       }
       ctx.restore();
     }
@@ -814,22 +836,22 @@ export function createHud(opts = {}) {
       ctx.save();
       ctx.globalAlpha = clamp(fade, 0, 1);
       const slide = age < 0.25 ? Math.round((1 - easeOutBack(age / 0.25)) * 120) : 0;
-      const sz = 22;
+      const sz = 15;
       const tw = textW(trick.name, { font: FONT_DISPLAY, size: sz, ow: 2 });
-      const bw = tw + 30, bx = Math.round(W / 2 - bw / 2) + slide, by = 66;
+      const bw = tw + 22, bx = Math.round(W / 2 - bw / 2) + slide, by = 58;
       // ribbon
-      rr(ctx, bx - 6, by + 6, 10, 16, 0, PAL.ink); rr(ctx, bx + bw - 4, by + 6, 10, 16, 0, PAL.ink);
-      ctx.fillStyle = PAL.magenta; ctx.fillRect(bx - 5, by + 7, 8, 14); ctx.fillRect(bx + bw - 3, by + 7, 8, 14);
-      panel(ctx, bx, by, bw, 26, { r: 3, fill: PAL.pink, shadow: 2 });
+      rr(ctx, bx - 6, by + 4, 10, 12, 0, PAL.ink); rr(ctx, bx + bw - 4, by + 4, 10, 12, 0, PAL.ink);
+      ctx.fillStyle = PAL.magenta; ctx.fillRect(bx - 5, by + 5, 8, 10); ctx.fillRect(bx + bw - 3, by + 5, 8, 10);
+      panel(ctx, bx, by, bw, 19, { r: 3, fill: PAL.pink, shadow: 2 });
       ctx.fillStyle = '#ff91ba'; ctx.fillRect(bx + 3, by + 2, bw - 6, 1);
-      text(ctx, trick.name, bx + bw / 2, by + 5, { font: FONT_DISPLAY, size: sz, fill: PAL.yellow, fill2: PAL.orange, ow: 1, shadow: 1, align: 'center' });
+      text(ctx, trick.name, bx + bw / 2, by + 3, { font: FONT_DISPLAY, size: sz, fill: PAL.yellow, fill2: PAL.orange, ow: 1, shadow: 1, align: 'center' });
       if (trick.sub) {
         const cs = trick.combo > 1;
         const sw = textW(trick.sub, { font: PX, size: 7, ow: 1 }) + 10;
         const sx = Math.round(W / 2 - sw / 2) + slide;
         const pulse = cs && age < 0.4 ? Math.round(Math.sin(age * 30)) : 0;
-        panel(ctx, sx, by + 24 + pulse, sw, 13, { r: 3, fill: cs ? PAL.yellow : PAL.cream, shadow: 1 });
-        text(ctx, trick.sub, W / 2 + slide, by + 27 + pulse, { font: PX, size: 7, fill: PAL.ink, outline: null, align: 'center' });
+        panel(ctx, sx, by + 18 + pulse, sw, 12, { r: 3, fill: cs ? PAL.yellow : PAL.cream, shadow: 1 });
+        text(ctx, trick.sub, W / 2 + slide, by + 21 + pulse, { font: PX, size: 7, fill: PAL.ink, outline: null, align: 'center' });
       }
       ctx.restore();
     }
