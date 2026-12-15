@@ -759,9 +759,10 @@ export function createHud(opts = {}) {
     ctx.globalAlpha = a;
     const rows = [
       [['< >', 'STEER'], ['UP', 'FASTER'], ['DOWN', 'BRAKE']],
-      [['SPACE', 'HOP/TRICK'], ['F', 'ATTACK'], ['SHIFT', 'BOOST']],
+      [['SPACE', 'HOP/TRICK'], ['Q', 'TRICK'], ['E', 'TRICK']],
+      [['F', 'ATTACK'], ['SHIFT', 'BOOST'], ['MIX', 'COMBOS']],
     ];
-    const x0 = 62, y0 = H - 33, w = 218, h = 30;
+    const x0 = 62, y0 = H - 46, w = 218, h = 43;
     panel(ctx, x0, y0, w, h, { r: 4, fill: 'rgba(25,21,53,0.82)', outline: PAL.ink, shadow: 0 });
     rows.forEach((row, ri) => {
       const y = y0 + 3 + ri * 13;

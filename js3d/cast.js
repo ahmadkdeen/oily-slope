@@ -725,7 +725,7 @@ function basePose(P, C, S) {
   P.lex = -eo; P.ley = lerp(0.15, -0.35, tk); P.lez = 0.5;
   P.rex = eo; P.rey = P.ley; P.rez = 0.5;
   P.lfp = P.rfp = 0.12 - 0.1 * air;
-  P.whip = 0; P.flip = 0; P.broll = 0; P.byaw = 0; P.box = P.boy = P.boz = 0;
+  P.whip = 0; P.flip = 0; P.spin = 0; P.broll = 0; P.byaw = 0; P.box = P.boy = P.boz = 0;
   P.rox = P.roy = P.roz = 0; P.rrx = P.rry = P.rrz = 0;
   P.stickL = P.stickR = P.bottle = P.bottleL = P.canL = P.canR = P.stk = 0;
   P.bar = -S.steer * lerp(0.5, 0.13, clamp(S.speed / 20, 0, 1)) - S.leanRate * 0.08;
@@ -859,6 +859,23 @@ function trickPose(P, C, name, t) {
       setKnee(P, -1, -0.6, 0.4, -0.6); setKnee(P, 1, 0.6, 0.4, -0.6);
       P.hy += 0.05 * e; P.prx = lerp(P.prx, -0.55, e); P.nx = lerp(P.nx, 0.35, e);
       P.lfp = P.rfp = lerp(0.1, -0.4, e);
+      break;
+    }
+    case 'Bar Spin': {
+      // let go, the bars spin a full turn, catch them again
+      const off = sstep(0, 0.12, t) * (1 - sstep(0.82, 1, t));
+      P.bar = TAU * sstep(0.12, 0.8, t);
+      setHand(P, -1, -0.45, 1.55 + (C.chest - 0.3), 0.35, 1 - off);
+      setHand(P, 1, 0.45, 1.55 + (C.chest - 0.3), 0.35, 1 - off);
+      setElbow(P, -1, -0.5, -0.2, 0.3); setElbow(P, 1, 0.5, -0.2, 0.3);
+      P.hy += 0.08 * e; P.prx = lerp(P.prx, -0.35, e); P.nx = lerp(P.nx, 0.25, e);
+      break;
+    }
+    case '360': {
+      // the whole rider and bike turn a full circle about the vertical
+      P.spin = TAU * sstep(0.06, 0.92, t);
+      P.hy += 0.06 * e; P.prx = lerp(P.prx, -0.45, e);
+      setKnee(P, -1, -0.4, 0.6, -0.3); setKnee(P, 1, 0.4, 0.6, -0.3);
       break;
     }
     case 'Backflip': {
@@ -1064,6 +1081,7 @@ function swingPose(P, C, keys, weapon, t, dir) {
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _f = new V3(), _g = new V3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _eu = new THREE.Euler();
 const _X = new V3(1, 0, 0);
+const _Y_SPIN = new THREE.Vector3(0, 1, 0);
 const WHIP_AXIS = new V3(0, 1, 0.12).normalize(); // tail whip spins the frame about a near-vertical axis through the head tube
 
 function fin(b) { b.updateMatrix(); b.rm.multiplyMatrices(b.parent.rm, b.matrix); b.rq.multiplyQuaternions(b.parent.rq, b.quaternion); }
@@ -1246,6 +1264,7 @@ export function createRider(name) {
       steer.quaternion.setFromAxisAngle(BK.axis, W.bar); fin(steer);
     } else {
       rig.quaternion.setFromAxisAngle(_X, P.flip);
+      if (P.spin) rig.quaternion.premultiply(_q.setFromAxisAngle(_Y_SPIN, P.spin));
       rig.position.copy(pivotFlip).sub(_c.copy(pivotFlip).applyQuaternion(rig.quaternion));
       _q2.setFromEuler(_eu.set(0, P.byaw, P.broll, 'YXZ'));
       _q.setFromAxisAngle(WHIP_AXIS, P.whip);

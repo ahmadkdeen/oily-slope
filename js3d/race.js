@@ -221,12 +221,16 @@ export const TRICKS = {
   'No-Hander': { dur: 0.40, pts: 150 },
   'Can-Can':   { dur: 0.50, pts: 200 },
   'Superman':  { dur: 0.60, pts: 250 },
+  'Bar Spin':  { dur: 0.70, pts: 300 },
   'Tail Whip': { dur: 0.75, pts: 350 },
   'Backflip':  { dur: 0.95, pts: 500 },
+  '360':       { dur: 1.00, pts: 600 },
 };
 const TRICK_BY_KEY = ['Superman', 'Can-Can', 'No-Hander'];
-// combos: trick1+trick2 = Tail Whip, trick2+trick3 or trick1+trick3 = Backflip
-const COMBO_UPGRADE_WINDOW = 0.12;
+// combos (v2.6, keys Q = trick1, E = trick2, Space = trick3): 1+2 Tail Whip, 1+3 Bar Spin,
+// 2+3 Backflip, all three 360
+const comboOf = (h1, h2, h3) => h1 && h2 && h3 ? '360' : h1 && h2 ? 'Tail Whip' : h2 && h3 ? 'Backflip' : h1 && h3 ? 'Bar Spin' : null;
+const COMBO_UPGRADE_WINDOW = 0.18; // keys pressed by hand land up to ~150 ms apart
 
 export const PLACE_PTS = [1000, 600, 300, 100];
 
@@ -1438,7 +1442,7 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
           const greedy = rng() < 0.04 + 0.1 * (1 - sk);
           const budget = tLand - safety + (greedy && p.launchKind !== 'drop' ? 0.25 : 0);
           let pick = null;
-          for (const nm of ['Backflip', 'Tail Whip', 'Superman', 'Can-Can', 'No-Hander']) {
+          for (const nm of ['360', 'Backflip', 'Tail Whip', 'Bar Spin', 'Superman', 'Can-Can', 'No-Hander']) {
             if (TRICKS[nm].dur <= budget) { pick = nm; break; }
           }
           A.plan = pick;
@@ -1447,7 +1451,9 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
       }
       if (A.plan && !r.trick) {
         const nm = A.plan;
-        if (nm === 'Backflip') { inp.trick2 = true; inp.trick3 = true; }
+        if (nm === '360') { inp.trick1 = inp.trick2 = inp.trick3 = true; }
+        else if (nm === 'Bar Spin') { inp.trick1 = true; inp.trick3 = true; }
+        else if (nm === 'Backflip') { inp.trick2 = true; inp.trick3 = true; }
         else if (nm === 'Tail Whip') { inp.trick1 = true; inp.trick2 = true; }
         else inp['trick' + (TRICK_BY_KEY.indexOf(nm) + 1)] = true;
         if (p.prev.trick1 || p.prev.trick2 || p.prev.trick3) { inp.trick1 = inp.trick2 = inp.trick3 = false; }
@@ -1824,7 +1830,7 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
     if (r.air) {
       const e1 = inp.trick1 && !prev.trick1, e2 = inp.trick2 && !prev.trick2, e3 = inp.trick3 && !prev.trick3;
       const h1 = inp.trick1, h2 = inp.trick2, h3 = inp.trick3;
-      const combo = h1 && h2 ? 'Tail Whip' : (h2 && h3) || (h1 && h3) ? 'Backflip' : null;
+      const combo = comboOf(h1, h2, h3);
       if (!r.trick && (e1 || e2 || e3)) {
         startTrick(i, combo || (e1 ? TRICK_BY_KEY[0] : e2 ? TRICK_BY_KEY[1] : TRICK_BY_KEY[2]));
       } else if (r.trick && combo && p.trickEl < COMBO_UPGRADE_WINDOW && p.trickName !== combo && TRICKS[p.trickName].pts < TRICKS[combo].pts) {

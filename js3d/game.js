@@ -16,17 +16,19 @@ import { createRaceSync } from './net.js';
 // by mapKeys(): the same key does the sensible thing for the situation.
 //   arrows / WASD  steer; up = go faster (pedal, sprint or tuck), down = brake
 //                  (down + steer at speed = powerslide); in the air up/down lean the bike
-//   Space          hop on the ground (hold to load); in the air a trick, picked by the arrow held
+//   Space          hop on the ground (hold to load); in the air a trick, combined with Q / E
+//   Q / E          tricks in the air; Q, E, Space and every combination of them is its own trick
 //   F              attack, or throw when you carry a throwable
 //   Shift          boost
 const KEYMAP = {
   ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'left', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', KeyW: 'up', KeyS: 'down',
   Space: 'action',
-  KeyF: 'fire', KeyJ: 'fire', KeyE: 'fire',
-  ShiftLeft: 'boost', ShiftRight: 'boost', KeyQ: 'boost',
+  KeyF: 'fire', KeyJ: 'fire',
+  KeyQ: 'trickA', KeyE: 'trickB',
+  ShiftLeft: 'boost', ShiftRight: 'boost',
 };
-const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, boost: false });
+const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, boost: false, trickA: false, trickB: false });
 const blankInput = () => ({ left: false, right: false, up: false, down: false, tuck: false,
   sprint: false, leanFwd: false, leanBack: false, hop: false, slide: false, bail: false,
   attack: false, throw: false, boost: false, trick1: false, trick2: false, trick3: false });
@@ -190,23 +192,20 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     input.left = keys.left; input.right = keys.right;
     input.boost = keys.boost;
     const v = r.speed || 0;
+    // Space pressed while airborne is a trick press until it is let go (even if a hop bounce
+    // touches the ground for a moment); pressed on the ground it is a hop.
+    if (keys.action && !km.prevAction) km.trickArmed = !!r.air;
+    if (!keys.action) km.trickArmed = false;
+    km.prevAction = keys.action;
     if (r.air) {
-      // A trick needs a fresh Space press after takeoff (the hop itself is a Space release).
-      if (!km.wasAir) km.trickArmed = !keys.action;
-      if (!keys.action) km.trickArmed = true;
-      const trickPress = keys.action && km.trickArmed;
-      if (trickPress) {
-        // Space alone: Superman-style; with a direction: the other tricks and the combos.
-        if (keys.up) { input.trick1 = input.trick2 = true; }                       // combo
-        else if (keys.down && steerKey) { input.trick2 = input.trick3 = true; }    // combo
-        else if (keys.down) input.trick3 = true;
-        else if (steerKey) input.trick2 = true;
-        else input.trick1 = true;
-      } else {
-        input.leanFwd = keys.up; input.leanBack = keys.down;
-      }
+      // Q = Superman, E = Can-Can, Space = No-Hander; Q+E Tail Whip, Space+Q Bar Spin,
+      // Space+E Backflip, Space+Q+E 360. The race starts a trick on a fresh press and upgrades
+      // to the bigger combo if the other keys follow within a moment. Arrows only lean.
+      input.trick1 = keys.trickA; input.trick2 = keys.trickB;
+      input.trick3 = keys.action && km.trickArmed;
+      input.leanFwd = keys.up; input.leanBack = keys.down;
     } else {
-      input.hop = keys.action;
+      input.hop = keys.action && !km.trickArmed;
       if (keys.down && steerKey && v > 9) input.slide = true;                    // powerslide
       else if (keys.down) input.down = true;                                      // brake
       else if (keys.up) {
