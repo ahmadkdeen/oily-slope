@@ -12,24 +12,28 @@ import { CAST_COLORS } from '../js/riders.js';
 import { createMinimap } from './minimap.js';
 import { createRaceSync } from './net.js';
 
-// Downhill Domination style controls (CONTRACT3D v2.3).
+// Simple controls (v2.6): six keys. Raw keys are translated into the full RaceInput each step
+// by mapKeys(): the same key does the sensible thing for the situation.
+//   arrows / WASD  steer; up = go faster (pedal, sprint or tuck), down = brake
+//                  (down + steer at speed = powerslide); in the air up/down lean the bike
+//   Space          hop on the ground (hold to load); in the air a trick, picked by the arrow held
+//   F              attack, or throw when you carry a throwable
+//   Shift          boost
 const KEYMAP = {
   ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'left', KeyD: 'right',
-  ArrowUp: 'up', ArrowDown: 'down',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  KeyW: 'leanFwd', KeyS: 'leanBack',
-  Space: 'hop', KeyC: 'slide', ControlLeft: 'slide', ControlRight: 'slide', KeyB: 'bail',
-  KeyF: 'attack', KeyE: 'throw', KeyQ: 'boost',
-  KeyZ: 'trick1', KeyX: 'trick2', KeyV: 'trick3',
-  KeyJ: 'trick1', KeyK: 'trick2', KeyL: 'trick3', // alternates
+  ArrowUp: 'up', ArrowDown: 'down', KeyW: 'up', KeyS: 'down',
+  Space: 'action',
+  KeyF: 'fire', KeyJ: 'fire', KeyE: 'fire',
+  ShiftLeft: 'boost', ShiftRight: 'boost', KeyQ: 'boost',
 };
+const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, boost: false });
 const blankInput = () => ({ left: false, right: false, up: false, down: false, tuck: false,
   sprint: false, leanFwd: false, leanBack: false, hop: false, slide: false, bail: false,
   attack: false, throw: false, boost: false, trick1: false, trick2: false, trick3: false });
 
 export const meta = {
   name: 'Slippery Slope',
-  hint: () => 'Race down the mountain to the beach! Space hops, F attacks, E throws',
+  hint: () => 'Race down the mountain to the beach! Arrows ride, Space hops and tricks, F attacks',
   bubble: (d) => (d && d.done ? 'Wipeout city!' : 'First one to the sand wins!'),
 };
 
@@ -171,11 +175,52 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     if (e.code === 'Enter' && down && race.phase === 'finished') { finish(); e.preventDefault(); return; }
     const k = KEYMAP[e.code];
     if (!k) return;
-    input[k] = down;
+    keys[k] = down;
     e.preventDefault();
     audio.resume();
   }
-  const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false), blur = () => Object.assign(input, blankInput());
+  const keys = blankKeys();
+  // Translate the six keys into the full RaceInput for this step.
+  const km = { wasAir: false, trickArmed: false, prevAction: false };
+  function mapKeys() {
+    const r = race.riders.find((x) => x.id === human.id);
+    if (!r) return;
+    Object.assign(input, blankInput());
+    const steerKey = keys.left || keys.right;
+    input.left = keys.left; input.right = keys.right;
+    input.boost = keys.boost;
+    const v = r.speed || 0;
+    if (r.air) {
+      // A trick needs a fresh Space press after takeoff (the hop itself is a Space release).
+      if (!km.wasAir) km.trickArmed = !keys.action;
+      if (!keys.action) km.trickArmed = true;
+      const trickPress = keys.action && km.trickArmed;
+      if (trickPress) {
+        // Space alone: Superman-style; with a direction: the other tricks and the combos.
+        if (keys.up) { input.trick1 = input.trick2 = true; }                       // combo
+        else if (keys.down && steerKey) { input.trick2 = input.trick3 = true; }    // combo
+        else if (keys.down) input.trick3 = true;
+        else if (steerKey) input.trick2 = true;
+        else input.trick1 = true;
+      } else {
+        input.leanFwd = keys.up; input.leanBack = keys.down;
+      }
+    } else {
+      input.hop = keys.action;
+      if (keys.down && steerKey && v > 9) input.slide = true;                    // powerslide
+      else if (keys.down) input.down = true;                                      // brake
+      else if (keys.up) {
+        // go faster: sprint from low speed while stamina lasts, pedal, tuck once pedalling stops helping
+        const canSprint = r.sprinting ? r.stamina > 0.02 : r.stamina > 0.4;
+        if (v < 16 && canSprint && !steerKey) input.sprint = true;
+        if (v < 13) input.up = true; else if (!input.sprint) input.tuck = true;
+      }
+    }
+    // F: throw when carrying a throwable, otherwise swing.
+    if (keys.fire) { if (r.level >= 4 && r.ammo > 0) input.throw = true; else input.attack = true; }
+    km.wasAir = !!r.air;
+  }
+  const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false), blur = () => { Object.assign(keys, blankKeys()); Object.assign(input, blankInput()); };
   keyTarget.addEventListener('keydown', kd);
   keyTarget.addEventListener('keyup', ku);
   window.addEventListener('blur', blur);
@@ -372,6 +417,7 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     if (hitFx.stop > 0) { hitFx.stop -= dt; updateCamera(dt); return; } // hit-stop: world freezes briefly
     t += dt;
     if (sync) sync.update();
+    if (human && !api.directInput) mapKeys();
     race.update(dt, human ? { [human.id]: input } : {});
     handleHits();
     hud.update(dt, race);
@@ -445,11 +491,12 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
 
   // Test hook: step without requestAnimationFrame, then render one frame.
   function advance(seconds, onStep) {
+    if (onStep) api.directInput = true; // test pilots write RaceInput directly
     for (let s = 0; s < seconds; s += 1 / 120) { if (onStep) onStep(race, input); step(1 / 120); }
     const p = paused; paused = false; draw(1 / 60); paused = p;
   }
 
-  const api = { stop, race, world, input, advance, camera, renderer, scene, frozen: false, finished: false,
+  const api = { stop, race, world, input, keys, directInput: false, advance, camera, renderer, scene, frozen: false, finished: false,
     get gfx() { return { level: gfx, name: GFX[gfx].name, fps: gov.fps, auto: gfxPref == null }; }, setGfx: applyGfx, _govern: governFrame,
     get paused() { return paused; }, set paused(v) { paused = !!v; } };
   sync = online ? createRaceSync(online.lobby, online.start, api) : null;

@@ -745,7 +745,7 @@ export function createHud(opts = {}) {
     if (item) {
       const label = String(item).toUpperCase();
       const lw = text(ctx, label, ix - 4, iy2 + 2, { font: PX, size: 7, fill: PAL.cream, ow: 1, shadow: 1, align: 'right' });
-      const key = item === 'Bottle' || item === 'Oil Can' ? 'E' : 'F';
+      const key = 'F';
       keycap(ctx, key, ix - 4 - tinyW(key) - 6, iy2 + 13);
       void lw;
     }
@@ -758,11 +758,10 @@ export function createHud(opts = {}) {
     ctx.save();
     ctx.globalAlpha = a;
     const rows = [
-      [['< >', 'STEER'], ['SHIFT', 'SPRINT'], ['SPACE', 'HOP']],
-      [['W S', 'LEAN'], ['C', 'SLIDE'], ['B', 'BAIL']],
-      [['F', 'ATTACK'], ['E', 'THROW'], ['Z X', 'TRICKS']],
+      [['< >', 'STEER'], ['UP', 'FASTER'], ['DOWN', 'BRAKE']],
+      [['SPACE', 'HOP/TRICK'], ['F', 'ATTACK'], ['SHIFT', 'BOOST']],
     ];
-    const x0 = 62, y0 = H - 46, w = 218, h = 43;
+    const x0 = 62, y0 = H - 33, w = 218, h = 30;
     panel(ctx, x0, y0, w, h, { r: 4, fill: 'rgba(25,21,53,0.82)', outline: PAL.ink, shadow: 0 });
     rows.forEach((row, ri) => {
       const y = y0 + 3 + ri * 13;
