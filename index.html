@@ -138,7 +138,7 @@
 <script type="module">
   import { CAST } from './js/palette.js';
   import { create } from './js3d/game.js';
-  import { getSound, setVolume, toggleMuted, onSound } from './js/audio.js';
+  import { getSound, setVolume, toggleMuted, onSound } from './js/audio.js?v=snd2'; // versioned: a cached older audio.js has no sound settings
 
   // Sound: volume slider + mute toggle (also the M key), saved between visits
   {

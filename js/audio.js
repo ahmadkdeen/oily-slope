@@ -7,12 +7,16 @@ const MAX_VOICES = 12;
 // Player sound settings, shared by every audio instance and saved between visits.
 // setVolume(0..1), setMuted(bool), toggleMuted(), getSound() -> { volume, muted }, onSound(fn)
 const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
-const sound = {
-  volume: (() => { const v = parseFloat(store && store.getItem('ss-vol')); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8; })(),
-  muted: !!(store && store.getItem('ss-mute') === '1'),
-};
-const instances = new Set();
-const listeners = new Set();
+// Kept on globalThis so two copies of this module (e.g. audio.js and audio.js?v=...) share one setting.
+const shared = globalThis.__ssSound || (globalThis.__ssSound = {
+  sound: {
+    volume: (() => { const v = parseFloat(store && store.getItem('ss-vol')); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8; })(),
+    muted: !!(store && store.getItem('ss-mute') === '1'),
+  },
+  instances: new Set(),
+  listeners: new Set(),
+});
+const { sound, instances, listeners } = shared;
 function soundChanged() {
   try { if (store) { store.setItem('ss-vol', String(sound.volume)); store.setItem('ss-mute', sound.muted ? '1' : '0'); } } catch (e) { /* ignore */ }
   for (const a of instances) a._applyLevel();
