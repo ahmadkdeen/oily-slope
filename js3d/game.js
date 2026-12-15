@@ -184,7 +184,7 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
   }
   const keys = blankKeys();
   // Translate the six keys into the full RaceInput for this step.
-  const km = { wasAir: false, trickArmed: false, prevAction: false };
+  const km = { wasAir: false, trickArmed: false, prevAction: false, upLock: false, downLock: false };
   function mapKeys() {
     const r = race.riders.find((x) => x.id === human.id);
     if (!r) return;
@@ -203,7 +203,11 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
       // to the bigger combo if the other keys follow within a moment. Arrows only lean.
       input.trick1 = keys.trickA; input.trick2 = keys.trickB;
       input.trick3 = keys.action && km.trickArmed;
-      input.leanFwd = keys.up; input.leanBack = keys.down;
+      // 'up' or 'down' held from the ground (pedalling, braking) does not lean: press it again in the air
+      if (!km.wasAir) { km.upLock = keys.up; km.downLock = keys.down; }
+      if (!keys.up) km.upLock = false;
+      if (!keys.down) km.downLock = false;
+      input.leanFwd = keys.up && !km.upLock; input.leanBack = keys.down && !km.downLock;
     } else {
       input.hop = keys.action && !km.trickArmed;
       if (keys.down && steerKey && v > 9) input.slide = true;                    // powerslide

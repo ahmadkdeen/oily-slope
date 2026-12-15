@@ -55,8 +55,9 @@ export const TUNING = {
   STEER_CENTER: 6.0,    // steer units per second back toward centre / when reversing
   TUCK_STEER: 0.65,     // steer angle multiplier while tucked
   BRAKE_STEER: 1.15,    // braking while steering tightens the turn
-  AIR_YAW: 1.4,         // rad/s of yaw control in the air at full lock
-  AIR_ALIGN: 0.9,       // 1/s: heading relaxes toward the velocity direction in the air
+  AIR_YAW: 0.9,         // rad/s of yaw control in the air at full lock (v2.7: was 1.4)
+  AIR_ALIGN: 1.6,       // 1/s: heading relaxes toward the velocity direction in the air (v2.7: was 0.9;
+                        // full lock held now settles at 0.56 rad, under LAND_MISALIGN)
   SLIP_MAX: 0.14,       // rad: max drift angle (heading ahead of velocity) before the front washes out
   SLIP_K: 3.0,          // 1/s: how fast the heading may build that drift angle beyond grip
   SCRUB: 0.035,        // speed loss per m/s^2 of tyre lateral force (cornering scrub)
@@ -83,8 +84,8 @@ export const TUNING = {
   JUMP_HALF_W: 3.5,     // half width of a kicker for lip crossing
   AIR_MIN_T: 0.12,      // ballistic hops shorter than this (and lower than AIR_MIN_H) are not "air"
   AIR_MIN_H: 0.35,
-  LAND_MISALIGN: 0.6,   // rad between heading and velocity at landing = crash
-  LAND_MAX_VN: 17.0,    // normal impact speed that crashes even when aligned
+  LAND_MISALIGN: 0.85,  // (v2.7: was 0.6) rad between heading and velocity at landing = crash
+  LAND_MAX_VN: 19.0,    // (v2.7: was 17) normal impact speed that crashes even when aligned
   LAND_SOFT_VN: 8.0,    // above this, landing costs speed
   CREST_VN: 12,         // CPUs slow for a natural crest whose landing would hit harder than this
   CREST_MARGIN: 2.5,
@@ -123,11 +124,12 @@ export const TUNING = {
   HOP_CD: 0.4,          // s after a hop lands (or after a pop) before the next one
   POP_WINDOW: 0.15,     // releasing the hop this long before/after a launch adds the hop to it
   LEAN_RATE: 6.0,       // r.leanFB follows the lean keys at this rate (1/s)
-  AIR_PITCH: 2.5,       // rad/s of pitch in the air at full lean
+  AIR_PITCH: 1.6,       // rad/s of pitch in the air at full lean (v2.7: was 2.5, too twitchy)
   AUTO_LEVEL: 2.0,      // 1/s: with no lean input the bike pitch relaxes toward the landing slope
   PITCH_MAX: 1.4,       // rad: pitch clamp in the air
-  LAND_PITCH: 30 * Math.PI / 180,  // pitch vs ground slope at touchdown beyond this = 'landing' crash
-  LAND_PITCH_SHORT: 0.5,  // ...relaxed by this (rad) for airs shorter than 0.35 s
+  LAND_PITCH: 38 * Math.PI / 180,  // (v2.7: was 30) pitch vs ground slope at touchdown beyond this = 'landing' crash
+  LAND_PITCH_SHORT: 0.5,  // ...relaxed by this (rad) for airs shorter than SHORT_AIR
+  SHORT_AIR: 0.5,       // s (v2.7: was 0.35): small jumps get the relaxed pitch tolerance
   LEANB_DRAG: 1.06,     // lean back on the ground: a little more drag...
   LEANB_VN: 1.25,       // ...but LAND_MAX_VN x this, half the hard-landing speed loss...
   LEANB_PITCH: 8 * Math.PI / 180, // ...and this much more pitch tolerance
@@ -1885,7 +1887,7 @@ export function createRace({ world, riders, seed = 1, holdStart = false }) {
         // weight back absorbs the hit: harder impacts and a worse pitch survive
         const back = r.leanFB < -0.5;
         const pitchErr = Math.abs(r.pitch - groundPitch(pos.x, pos.z, r.yaw));
-        const pitchTol = T.LAND_PITCH + (back ? T.LEANB_PITCH : 0) + (r.airTime < 0.35 ? T.LAND_PITCH_SHORT : 0);
+        const pitchTol = T.LAND_PITCH + (back ? T.LEANB_PITCH : 0) + (r.airTime < T.SHORT_AIR ? T.LAND_PITCH_SHORT : 0);
         const maxVn = T.LAND_MAX_VN * (back ? T.LEANB_VN : 1);
         r.landPitchErr = pitchErr;
         if (r.trick) { emit({ type: 'land', id: r.id, clean: false }); crash(i, 0, 'trick'); }
