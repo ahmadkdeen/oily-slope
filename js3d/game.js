@@ -20,6 +20,7 @@ import { createRaceSync } from './net.js';
 //   Q / E          tricks in the air; Q, E, Space and every combination of them is its own trick
 //   F              attack, or throw when you carry a throwable
 //   Shift          tuck (on the ground)
+//   X              hold to look behind
 //   (no boost: landing a trick gives a speed kick)
 const KEYMAP = {
   ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'left', KeyD: 'right',
@@ -27,9 +28,10 @@ const KEYMAP = {
   Space: 'action',
   KeyF: 'fire', KeyJ: 'fire',
   KeyQ: 'trickA', KeyE: 'trickB',
+  KeyX: 'lookBack',
   ShiftLeft: 'tuck', ShiftRight: 'tuck',
 };
-const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, tuck: false, trickA: false, trickB: false });
+const blankKeys = () => ({ left: false, right: false, up: false, down: false, action: false, fire: false, tuck: false, trickA: false, trickB: false, lookBack: false });
 const blankInput = () => ({ left: false, right: false, up: false, down: false, tuck: false,
   sprint: false, leanFwd: false, leanBack: false, hop: false, slide: false, bail: false,
   attack: false, throw: false, boost: false, trick1: false, trick2: false, trick3: false });
@@ -281,6 +283,18 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     if (world.ceilingAt) { const ceil = world.ceilingAt(cam.pos.x, cam.pos.z); if (cam.pos.y > ceil - 0.4) cam.pos.y = Math.max(gy, ceil - 0.4); }
     cam.look.x = look.x; cam.look.z = look.z;
     cam.look.y += (look.y - cam.look.y) * k;
+    // Look behind (hold X): a camera in front of the rider facing back up the trail. The chase
+    // camera keeps updating underneath, so letting go snaps straight back to it.
+    if (keys.lookBack && human && r.id === human.id) {
+      const lbx = p.x + fx * CAM.back * 1.0, lbz = p.z + fz * CAM.back * 1.0;
+      let lby = Math.max(p.y + CAM.up * 1.1, world.heightAt(lbx, lbz) + 0.6);
+      if (world.ceilingAt) { const ceil = world.ceilingAt(lbx, lbz); if (lby > ceil - 0.4) lby = Math.max(world.heightAt(lbx, lbz) + 0.6, ceil - 0.4); }
+      camera.position.set(lbx, lby, lbz);
+      // aim just behind the rider (not at the rising trail), so the rider stays in the lower third
+      camera.lookAt(camWipeLook.set(p.x - fx * 6, p.y + 1.0, p.z - fz * 6));
+      if (Math.abs(camera.fov - CAM.fov) > 0.05) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
+      return;
+    }
     camera.position.copy(cam.pos);
     // Speed shake: tiny high-frequency jitter on the ground above about 25 m/s.
     const sh = (r.air ? 0 : Math.max(0, r.speed - 25) * 0.0022) + hitFx.shake * 0.35;

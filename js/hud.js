@@ -754,7 +754,7 @@ export function createHud(opts = {}) {
     const rows = [
       [['< >', 'STEER'], ['UP', 'PEDAL'], ['DOWN', 'BRAKE']],
       [['SPACE', 'HOP/TRICK'], ['Q E', 'TRICKS'], ['MIX', 'COMBOS']],
-      [['F', 'ATTACK'], ['SHIFT', 'TUCK']],
+      [['F', 'ATTACK'], ['SHIFT', 'TUCK'], ['X', 'LOOK BACK']],
     ];
     const x0 = 62, y0 = H - 46, w = 218, h = 43;
     panel(ctx, x0, y0, w, h, { r: 4, fill: 'rgba(25,21,53,0.82)', outline: PAL.ink, shadow: 0 });
