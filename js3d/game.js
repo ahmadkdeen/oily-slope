@@ -152,9 +152,63 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
   for (const [k, col] of Object.entries({ Combat: 0xff4060, Points: 0x7bea38 })) {
     crateMats[k] = new THREE.MeshStandardMaterial({ color: col, map: crateTex, roughness: 0.6, emissive: col, emissiveIntensity: 0.25 });
   }
-  const slickGeo = new THREE.CircleGeometry(1, 20);
-  const slickMat = new THREE.MeshStandardMaterial({ color: 0x1a1208, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.85,
-    polygonOffset: true, polygonOffsetFactor: -2 });
+  // Oil slicks (v2.8): a puddle decal that follows the ground (a radial grid whose vertices
+  // sit on the terrain), glossy black with a rainbow sheen and a bright green rim so it reads on
+  // dirt, snow, rock and in shade. Unlit, so the colours hold on any slope or lighting.
+  const slickTex = (() => {
+    const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d');
+    // a lumpy puddle: overlapping blobs, drawn twice (lime rim, then the dark oil inset)
+    const blobs = [[64, 64, 40], [44, 56, 24], [86, 52, 22], [70, 88, 24], [42, 82, 18], [92, 80, 17], [60, 36, 18], [30, 66, 13], [100, 64, 12]];
+    g.fillStyle = '#7bea38';
+    for (const [x, y, r] of blobs) { g.beginPath(); g.arc(x, y, r + 7, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#0d0b09';
+    for (const [x, y, r] of blobs) { g.beginPath(); g.arc(x, y, r + 1, 0, Math.PI * 2); g.fill(); }
+    // rainbow sheen, only on the oil
+    g.globalCompositeOperation = 'source-atop';
+    const sheen = [['#b04bff', 50, 50, 26], ['#2fd3ff', 78, 70, 22], ['#ffe24a', 58, 82, 16], ['#ff4fa3', 84, 46, 14]];
+    for (const [col, x, y, r] of sheen) {
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.45; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 0.9; g.fillStyle = '#ffffff';
+    for (const [x, y, rx, ry] of [[52, 46, 9, 3], [80, 62, 6, 2], [62, 80, 4, 1.5]]) { g.beginPath(); g.ellipse(x, y, rx, ry, -0.5, 0, Math.PI * 2); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const slickMat = new THREE.MeshBasicMaterial({ map: slickTex, transparent: true, depthWrite: false, fog: true,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const SLICK_RINGS = 6, SLICK_SEGS = 28;
+  function makeSlickGeo() { // centre + rings, UVs over the unit disc; heights are filled per slick
+    const nV = 1 + SLICK_RINGS * SLICK_SEGS, pos = new Float32Array(nV * 3), uv = new Float32Array(nV * 2), idx = [];
+    uv[0] = 0.5; uv[1] = 0.5;
+    for (let k = 1; k <= SLICK_RINGS; k++) for (let s = 0; s < SLICK_SEGS; s++) {
+      const v = 1 + (k - 1) * SLICK_SEGS + s, a = (s / SLICK_SEGS) * Math.PI * 2, rr = k / SLICK_RINGS;
+      uv[v * 2] = 0.5 + 0.5 * rr * Math.cos(a); uv[v * 2 + 1] = 0.5 + 0.5 * rr * Math.sin(a);
+      const s2 = (s + 1) % SLICK_SEGS;
+      if (k === 1) idx.push(0, 1 + s2, 1 + s);
+      else { const a0 = 1 + (k - 2) * SLICK_SEGS, a1 = 1 + (k - 1) * SLICK_SEGS; idx.push(a0 + s, a0 + s2, a1 + s2, a0 + s, a1 + s2, a1 + s); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    return geo;
+  }
+  function fitSlick(mesh, s) { // drape the grid over the terrain around the slick
+    const R = (s.r || 1.5) * 1.15, base = world.heightAt(s.pos.x, s.pos.z), P = mesh.geometry.attributes.position.array, U = mesh.geometry.attributes.uv.array;
+    const rot = (((s.pos.x * 12.9898 + s.pos.z * 78.233) % 1) + 1) * Math.PI * 2; // each puddle a different way round
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    for (let v = 0; v < P.length / 3; v++) {
+      const ux = (U[v * 2] - 0.5) * 2 * R, uz = (U[v * 2 + 1] - 0.5) * 2 * R;
+      const lx = ux * cr - uz * sr, lz = ux * sr + uz * cr;
+      P[v * 3] = lx; P[v * 3 + 2] = lz; P[v * 3 + 1] = world.heightAt(s.pos.x + lx, s.pos.z + lz) - base + 0.08;
+    }
+    mesh.geometry.attributes.position.needsUpdate = true;
+    mesh.geometry.computeBoundingSphere();
+    mesh.position.set(s.pos.x, base, s.pos.z);
+    mesh.userData.slick = s;
+  }
   const propPool = { bottles: [], crates: [], slicks: [] };
   function poolMesh(list, i, make) {
     if (!list[i]) { list[i] = make(); scene.add(list[i]); }
@@ -364,10 +418,9 @@ export async function create({ container, players, seed = (Date.now() & 0xffff) 
     let si = 0;
     for (const s of race.slicks || []) {
       const m = poolMesh(propPool.slicks, si++, () => {
-        const mesh = new THREE.Mesh(slickGeo, slickMat); mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 1; return mesh;
+        const mesh = new THREE.Mesh(makeSlickGeo(), slickMat); mesh.renderOrder = 1; return mesh;
       });
-      m.position.set(s.pos.x, world.heightAt(s.pos.x, s.pos.z) + 0.04, s.pos.z);
-      m.scale.setScalar(s.r || 1.5);
+      if (m.userData.slick !== s) fitSlick(m, s);
     }
     for (; si < propPool.slicks.length; si++) propPool.slicks[si].visible = false;
     let i = 0;
