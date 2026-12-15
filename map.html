@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slippery Slope · Course map</title>
+<style>
+  @font-face { font-family: 'Lilita One'; src: url(art/lilita-one.woff2) format('woff2'); }
+  @font-face { font-family: 'Nunito'; src: url(art/nunito.woff2) format('woff2'); }
+  body { margin: 0; background: #12307a; color: #fffdeb; font-family: Nunito, sans-serif; }
+  canvas { display: block; margin: 0 auto; }
+  #msg { position: fixed; left: 12px; top: 12px; font: 14px Nunito; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="msg">Building the course…</div>
+<canvas id="map"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { buildWorld, TRACKS } from './js3d/world.js';
+
+const seed = Number(new URLSearchParams(location.search).get('seed')) || 1;
+const trackId = new URLSearchParams(location.search).get('track') || 'coast';
+const world = await buildWorld(new THREE.Scene(), { seed, quality: 'low', track: trackId });
+const trackName = (world.track && world.track.name) || 'SUNSET COAST';
+// Track switcher links.
+{ const nav = document.createElement('div'); nav.style.cssText = 'position:fixed;right:12px;top:10px;display:flex;gap:6px;font:800 13px Nunito,sans-serif';
+  for (const t of TRACKS) { const a = document.createElement('a'); a.href = '?track=' + t.id; a.textContent = t.name;
+    a.style.cssText = 'color:#191535;background:' + (t.id === world.track?.id ? '#ffdc24' : '#fffdeb') + ';border:2px solid #191535;border-radius:6px;padding:2px 6px;text-decoration:none'; nav.append(a); }
+  document.body.append(nav); }
+document.getElementById('msg').remove();
+
+const COL = { shortcut: '#ff4060', trick: '#ffdc24', alt: '#54ffef' };
+const KIND = { shortcut: 'Shortcut', trick: 'Jump line', alt: 'Alt line' };
+const RAMP = { kicker: 'K', double: 'D', 'step-up': 'S', hip: 'H', gap: 'G', drop: '!', quarter: 'Q' };
+const ZONE_COL = { pines: '#1f6b3a', cliffs: '#8a4b2a', palms: '#2f8f4a', beach: '#d9b36a' };
+
+// Full-resolution polylines: main from frameAt, branches from their points.
+const main = [], f = {};
+for (let s = 0; s <= world.finishS; s += 4) { world.frameAt(s, f); main.push({ x: f.x, z: f.z, s, zone: f.zone }); }
+const branches = world.branches.map((b) => ({ ...b, pts: b.points.map((p) => ({ x: p.x, z: p.z })) }));
+
+// Lay the course out sideways (start left, finish right) so it fills a landscape screen.
+// Course travels toward -Z, so screen x = -z; screen y = -x keeps handedness.
+const all = [...main, ...branches.flatMap((b) => b.pts)];
+const xs = all.map((p) => -p.z), ys = all.map((p) => -p.x);
+const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+const cv = document.getElementById('map');
+const Wd = Math.max(760, innerWidth), pad = 60, legendH = 110;
+const scale = (Wd - pad * 2) / (maxX - minX);
+// The course is long and thin: stretch across-track so branches separate (schematic).
+const availH = Math.max(380, innerHeight - legendH - pad * 2);
+const scaleY = Math.min(scale * 4, availH / (maxY - minY || 1));
+const Hd = Math.round((maxY - minY) * scaleY + pad * 2 + legendH);
+const dpr = devicePixelRatio || 1;
+cv.width = Wd * dpr; cv.height = Hd * dpr; cv.style.width = Wd + 'px'; cv.style.height = Hd + 'px';
+const c = cv.getContext('2d'); c.scale(dpr, dpr);
+const P = (p) => [pad + (-p.z - minX) * scale, pad + (-p.x - minY) * scaleY];
+
+c.fillStyle = '#12307a'; c.fillRect(0, 0, Wd, Hd);
+const stroke = (pts, col, w) => {
+  c.strokeStyle = col; c.lineWidth = w; c.lineJoin = c.lineCap = 'round';
+  c.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+};
+// Zone-coloured halo under the main line.
+for (let i = 1; i < main.length; i++) stroke([main[i - 1], main[i]], ZONE_COL[main[i].zone] || '#444', 22);
+for (const b of branches) stroke(b.pts, '#191535', 10);
+stroke(main, '#191535', 11);
+for (const b of branches) stroke(b.pts, COL[b.kind], 5);
+stroke(main, '#fffdeb', 6);
+
+// Ramps
+c.font = 'bold 10px Nunito'; c.textAlign = 'center'; c.textBaseline = 'middle';
+for (const j of world.jumps) {
+  const [x, y] = P(j);
+  c.fillStyle = '#191535'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill();
+  c.fillStyle = '#fe9621'; c.beginPath(); c.arc(x, y, 5.5, 0, 7); c.fill();
+  c.fillStyle = '#191535'; c.fillText(RAMP[j.kind] || '?', x, y + 0.5);
+}
+
+// Branch labels at each branch's middle, nudged away from the main line.
+c.font = '15px "Lilita One"';
+for (const b of branches) {
+  const mid = b.pts[Math.floor(b.pts.length / 2)];
+  world.frameAt((b.fromS + b.toS) / 2, f);
+  const [mx, my] = P(mid), [cx, cy] = P(f);
+  let dx = mx - cx, dy = my - cy; const d = Math.hypot(dx, dy) || 1;
+  const off = d < 30 ? 30 : 18;
+  const lx = mx + (dx / d) * off, ly = my + (dy / d) * off + (d < 1 ? -26 : 0);
+  const saved = ((b.toS - b.fromS) - b.length) / 22;
+  const label = b.name, sub = `${KIND[b.kind]} · ${saved >= 0 ? 'saves' : 'costs'} ${Math.abs(saved).toFixed(1)} s`;
+  c.lineWidth = 4; c.strokeStyle = '#191535';
+  c.strokeText(label, lx, ly); c.fillStyle = COL[b.kind]; c.fillText(label, lx, ly);
+  c.font = 'bold 11px Nunito'; c.strokeText(sub, lx, ly + 14); c.fillStyle = '#fffdeb'; c.fillText(sub, lx, ly + 14);
+  c.font = '15px "Lilita One"';
+}
+
+// Start and finish
+const flag = (p, text, col) => {
+  const [x, y] = P(p);
+  c.fillStyle = '#191535'; c.fillRect(x - 32, y - 40, 64, 22);
+  c.fillStyle = col; c.fillRect(x - 30, y - 38, 60, 18);
+  c.fillStyle = '#191535'; c.font = '14px "Lilita One"'; c.fillText(text, x, y - 28);
+  c.fillRect(x - 1, y - 18, 2, 14);
+};
+flag(main[0], 'START', '#7bea38');
+world.frameAt(world.finishS, f); flag(f, 'FINISH', '#ff4060');
+
+// Title + legend
+c.textAlign = 'left';
+c.font = '30px "Lilita One"'; c.lineWidth = 6; c.strokeStyle = '#191535';
+const title = 'Slippery Slope · ' + trackName;
+c.strokeText(title, pad, 40); c.fillStyle = '#ffdc24'; c.fillText(title, pad, 40);
+const ly = Hd - legendH + 30;
+let lx = pad;
+c.font = 'bold 14px Nunito';
+const item = (col, text, w = 26) => { c.fillStyle = '#191535'; c.fillRect(lx - 1, ly - 5, w + 2, 10); c.fillStyle = col; c.fillRect(lx, ly - 4, w, 8); c.fillStyle = '#fffdeb'; c.fillText(text, lx + w + 8, ly + 1); lx += w + 18 + c.measureText(text).width; };
+item('#fffdeb', 'Main line'); item(COL.shortcut, 'Shortcut'); item(COL.trick, 'Jump line (tricks x1.5)'); item(COL.alt, 'Alt line');
+lx = pad;
+const ly2 = ly + 30;
+const zitem = (col, text) => { c.fillStyle = col; c.fillRect(lx, ly2 - 7, 22, 14); c.fillStyle = '#fffdeb'; c.fillText(text, lx + 30, ly2 + 1); lx += 46 + c.measureText(text).width; };
+for (const [z, col] of Object.entries(ZONE_COL)) zitem(col, z[0].toUpperCase() + z.slice(1));
+c.fillText('Ramps: K kicker · D double · H hip · S step-up · G gap · ! drop · Q quarter', lx + 10, ly2 + 1);
+c.fillText(`${(world.finishS / 1000).toFixed(2)} km · ${world.jumps.length} ramps · ${world.branches.length} branches · schematic: stretched ${(scaleY / scale).toFixed(1)}x across the course so branches separate`, pad, ly2 + 30);
+window.mapReady = true;
+</script>
+</body>
+</html>

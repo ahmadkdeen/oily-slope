@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slippery Slope · Oily Party</title>
+<meta name="claude:search" content="A 3D downhill mountain bike racing minigame where Slippery Slope: four oiled-up beach guys bomb down a mountainside from pine forest and sea cliffs to a finish on the beach. Players steer the bike through berms, gullies and open meadows, kick, punch and throw bottles at rivals, and pull tricks like Superman off dirt kickers. Arcade combat downhill racer in the spirit of classic PS2 bike games.">
+<script>
+  // Keyboard focus for embedded viewers: clicking anywhere focuses the game.
+  addEventListener('pointerdown', () => document.getElementById('game')?.focus());
+</script>
+<style>
+  @font-face { font-family: 'Jersey'; src: url(art/jersey.woff2) format('woff2'); }
+  @font-face { font-family: 'Lilita One'; src: url(art/lilita-one.woff2) format('woff2'); }
+  @font-face { font-family: 'Nunito'; src: url(art/nunito.woff2) format('woff2'); }
+  :root { --ink: #191535; --cream: #fffdeb; --yellow: #ffdc24; --pink: #ff4060; --magenta: #c61d60; --blue: #3452b7; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #102a6b; color: var(--ink); font-family: Nunito, sans-serif; overflow: hidden; }
+  body { display: grid; place-items: center;
+    background: repeating-linear-gradient(135deg, #12307a 0 18px, #0f2a6c 18px 36px); }
+  #stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+  #game { position: absolute; inset: 0; overflow: hidden; outline: none; background: #b5d4ee;
+    border: 4px solid var(--ink); border-radius: 10px; box-shadow: 0 6px 0 var(--ink); }
+  #menu { position: absolute; inset: 0; display: grid; place-items: center; }
+  .panel { background: var(--cream); border: 4px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--ink);
+    padding: 18px 22px 16px; text-align: center; max-width: 560px; width: 92%; }
+  h1 { font-family: 'Lilita One', sans-serif; font-weight: normal; color: var(--magenta); margin: 0; font-size: clamp(26px, 5vw, 42px);
+    letter-spacing: 1px; text-shadow: 2px 2px 0 var(--yellow); }
+  .sub { margin: 4px 0 14px; font-weight: 700; }
+  .cast { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .cast button { font: 700 14px Nunito, sans-serif; color: var(--ink); background: #d9f4ff; border: 3px solid var(--ink);
+    border-radius: 10px; padding: 6px 6px 4px; cursor: pointer; width: 74px; }
+  .cast button[aria-pressed="true"] { background: var(--yellow); transform: translateY(-2px); box-shadow: 0 3px 0 var(--ink); }
+  .cast canvas { width: 48px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+  .go { font: 22px 'Lilita One', sans-serif; background: var(--yellow); color: var(--ink); border: 4px solid var(--ink);
+    border-radius: 12px; padding: 8px 30px; box-shadow: 0 4px 0 var(--ink); cursor: pointer; }
+  .go:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+  .keys { font-size: 13px; margin-top: 12px; line-height: 1.5; }
+  kbd { font: 700 12px Nunito, sans-serif; background: #fff; border: 2px solid var(--ink); border-radius: 5px; padding: 0 5px; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .go.alt { background: #54ffef; }
+  .go:disabled { opacity: 0.5; cursor: default; }
+  .net { margin-top: 12px; padding: 10px; border: 3px dashed var(--ink); border-radius: 12px; background: #fff8d6; }
+  .net input { font: 20px 'Lilita One', sans-serif; width: 92px; text-align: center; text-transform: uppercase; letter-spacing: 3px;
+    border: 3px solid var(--ink); border-radius: 8px; padding: 2px 4px; }
+  .small { font: 800 13px Nunito, sans-serif; background: var(--cream); border: 3px solid var(--ink); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  #netJoin { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .roomcode { font-weight: 800; margin-bottom: 6px; }
+  .roomcode b { font: 24px 'Lilita One', sans-serif; letter-spacing: 3px; color: var(--magenta); vertical-align: middle; }
+  #netPlayers { text-align: left; display: inline-block; margin: 4px 0 10px; padding-left: 22px; font-weight: 700; }
+  .netmsg { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: var(--magenta); min-height: 1em; }
+  .cast button.taken { opacity: 0.35; }
+  .gfxrow select { font: 800 13px Nunito, sans-serif; border: 2px solid var(--ink); border-radius: 6px; padding: 1px 4px; background: #fffdeb; }
+  .gpuwarn { background: #ffe1e1; border: 2px solid var(--ink); border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 13px; margin: 6px 0; }
+  #game.idle { background:
+    radial-gradient(ellipse 120% 70% at 50% 115%, #ffb36b 0%, #ff7f6e 30%, transparent 62%),
+    linear-gradient(180deg, #2a2a6e 0%, #5a4fa6 45%, #ff9a7a 80%, #ffcf6e 100%); }
+  #game.idle::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: #2f7d4f;
+    clip-path: polygon(0 60%, 18% 28%, 30% 48%, 46% 8%, 62% 42%, 74% 20%, 100% 55%, 100% 100%, 0 100%); }
+  .tracks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: -4px 0 14px; }
+  .tracks button { font: 15px 'Lilita One', sans-serif; color: var(--ink); border: 3px solid var(--ink); border-radius: 10px;
+    padding: 6px 4px 5px; cursor: pointer; line-height: 1.05; }
+  .tracks button small { display: block; font: 700 10px Nunito, sans-serif; margin-top: 2px; opacity: 0.85; }
+  .tracks button[aria-pressed="true"] { transform: translateY(-2px); box-shadow: 0 3px 0 var(--ink); outline: 3px solid var(--yellow); }
+  .tracks button:disabled { cursor: default; opacity: 0.55; }
+  .tracks button:disabled[aria-pressed="true"] { opacity: 1; }
+  .hidden { display: none !important; }
+  #err { position: absolute; left: 8px; bottom: 8px; color: #fff; font: 12px monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="game" tabindex="0"></div>
+  <div id="menu">
+    <div class="panel">
+      <h1>Slippery Slope</h1>
+      <p class="sub" id="sub">An Oily Party minigame. Oil up, bomb the mountain, beat the crew to the beach.</p>
+      <div class="cast" id="cast"></div>
+      <div class="tracks" id="tracks"></div>
+      <div class="row">
+        <button class="go" id="go">Race solo</button>
+        <button class="go alt" id="online">Play online</button>
+      </div>
+      <div id="net" class="net hidden">
+        <div id="netJoin">
+          <button class="small" id="create">Create a room</button>
+          <span>or</span>
+          <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
+          <button class="small" id="join">Join</button>
+        </div>
+        <div id="netLobby" class="hidden">
+          <div class="roomcode">Room <b id="roomCode"></b> <button class="small" id="copy">Copy invite</button></div>
+          <ol id="netPlayers"></ol>
+          <button class="go" id="netStart">Start race</button>
+          <button class="small" id="leave">Leave</button>
+        </div>
+        <p id="netMsg" class="netmsg"></p>
+      </div>
+      <p class="keys gfxrow">Graphics
+        <select id="gfx" aria-label="Graphics quality">
+          <option value="auto">Auto (adjusts to keep it smooth)</option>
+          <option value="ultra">Ultra</option><option value="high">High</option>
+          <option value="medium">Medium</option><option value="low">Low</option><option value="lowest">Lowest</option>
+        </select> · <kbd>G</kbd> shows FPS
+      </p>
+      <p id="gpuWarn" class="gpuwarn" hidden></p>
+      <p class="keys"><a id="mapLink" href="map.html" style="color: var(--magenta); font-weight: 800;">Course maps: shortcuts, jump lines and ramps</a></p>
+      <div class="keys">
+        <kbd>←</kbd><kbd>→</kbd> steer · <kbd>↑</kbd> pedal · <kbd>Shift</kbd> sprint · <kbd>↓</kbd> brake ·
+        <kbd>W</kbd><kbd>S</kbd> lean forward / back (tuck on the ground, rotate in the air) · <kbd>Space</kbd> bunny hop (hold to load) ·
+        <kbd>C</kbd> powerslide · <kbd>B</kbd> bail out · <kbd>F</kbd> attack · <kbd>E</kbd> throw · <kbd>Q</kbd> boost ·
+        <kbd>Z</kbd><kbd>X</kbd> tricks in the air, both together for a combo, <kbd>V</kbd> third trick (new tricks upgrade your weapon) · <kbd>P</kbd> pause
+      </div>
+    </div>
+  </div>
+  <div id="err"></div>
+</div>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script type="module">
+  import { CAST } from './js/palette.js';
+  import { create } from './js3d/game.js';
+
+  const err = document.getElementById('err');
+  addEventListener('error', (e) => { err.textContent += (e.message || e) + '\n'; });
+  addEventListener('unhandledrejection', (e) => { err.textContent += String(e.reason) + '\n'; });
+
+  const container = document.getElementById('game');
+  const menu = document.getElementById('menu');
+  const castEl = document.getElementById('cast');
+  const params = new URLSearchParams(location.search);
+  let pick = CAST.includes(params.get('rider')) ? params.get('rider') : 'Mack';
+  let game = null;
+
+  let drawPortrait = null;
+  try { ({ drawPortrait } = await import('./js/riders.js')); } catch (e) { console.warn('riders.js not ready', e); }
+
+  for (const name of CAST) {
+    const b = document.createElement('button');
+    b.setAttribute('aria-pressed', String(name === pick));
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    if (drawPortrait) { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; drawPortrait(x, name, 0, 0, 16); }
+    b.append(c, name);
+    b.dataset.name = name;
+    b.onclick = () => {
+      if (b.classList.contains('taken')) return;
+      pick = name; for (const o of castEl.children) o.setAttribute('aria-pressed', String(o === b));
+      if (lobby) lobby.setRider(pick);
+    };
+    castEl.append(b);
+  }
+
+  // ---- graphics setting (remembered) and a warning when the browser renders 3D without the GPU
+  const gfxSel = document.getElementById('gfx');
+  try { gfxSel.value = localStorage.getItem('ss-gfx') || params.get('gfx') || 'auto'; } catch (e) { gfxSel.value = 'auto'; }
+  if (!gfxSel.value) gfxSel.value = 'auto';
+  gfxSel.onchange = () => { try { localStorage.setItem('ss-gfx', gfxSel.value); } catch (e) {} if (game && game.setGfx && gfxSel.value !== 'auto') game.setGfx({ ultra: 4, high: 3, medium: 2, low: 1, lowest: 0 }[gfxSel.value]); };
+  import('./js3d/game.js').then(({ gpuInfo }) => {
+    const g = gpuInfo(), w = document.getElementById('gpuWarn');
+    if (g.none) { w.textContent = 'This browser has WebGL turned off, so the 3D race cannot run. Turn on hardware acceleration and reload.'; w.hidden = false; }
+    else if (g.software) { w.textContent = 'Your browser is drawing 3D without the graphics card, so the game will be slow. In Chrome: Settings, System, turn on "Use graphics acceleration when available", then relaunch Chrome.'; w.hidden = false; }
+  }).catch(() => {});
+
+  // ---- track picker
+  const TRACK_LOOK = { coast: ['#ffcf6e', 'Pines to the beach'], snow: ['#d9f4ff', 'Alpine powder and ice'],
+    volcano: ['#ff8a4c', 'Lava, ash and jungle'], town: ['#f6b6d0', 'Stairs, alleys, rooftops'] };
+  let TRACKS = [{ id: 'coast', name: 'SUNSET COAST' }];
+  try { ({ TRACKS } = await import('./js3d/world.js')); } catch (e) { console.warn('track list', e); }
+  // Tracks whose file is not shipped yet show as coming soon.
+  const ready = new Set(['coast']);
+  await Promise.all(TRACKS.map((t) => t.id === 'coast' ? null : fetch('./js3d/tracks/' + t.id + '.js')
+    .then((r) => { if (r.ok && /javascript/i.test(r.headers.get('content-type') || '')) ready.add(t.id); }).catch(() => {})));
+  let track = ready.has(params.get('track')) ? params.get('track') : 'coast';
+  const tracksEl = document.getElementById('tracks');
+  function renderTracks(locked) {
+    tracksEl.textContent = '';
+    for (const t of TRACKS) {
+      const b = document.createElement('button');
+      const [bg, blurb] = TRACK_LOOK[t.id] || ['#eee', t.blurb || ''];
+      b.style.background = bg;
+      b.setAttribute('aria-pressed', String(t.id === track));
+      b.disabled = !!locked || !ready.has(t.id);
+      b.append(t.name);
+      const sm = document.createElement('small'); sm.textContent = ready.has(t.id) ? blurb : 'Coming soon'; b.append(sm);
+      b.onclick = () => { track = t.id; document.getElementById('mapLink').href = 'map.html?track=' + track; renderTracks(locked); if (lobby && lobby.isHost()) lobby.setTrack(track); };
+      tracksEl.append(b);
+    }
+  }
+  renderTracks(false);
+
+  // The menu sits on a still backdrop: no race runs behind it.
+  function showMenu() {
+    if (game) { game.stop(); if (game.world && game.world.dispose) game.world.dispose(); if (game.renderer) game.renderer.dispose(); }
+    game = null; window.game = null;
+    container.textContent = '';
+    container.classList.add('idle');
+    menu.classList.remove('hidden');
+  }
+  async function start(attract = false, online = null) {
+    if (attract) { showMenu(); return; }
+    if (game) game.stop();
+    game = null;
+    container.classList.remove('idle');
+    menu.classList.add('hidden');
+    const players = [{ id: 'p1', name: pick, human: true }];
+    const seed = Number(params.get('seed')) || undefined;
+    game = await create({ container, players, seed, online, track, graphics: gfxSel.value, onFinish: (results) => {
+      window.lastResults = results;
+      document.getElementById('sub').textContent = 'Results: ' + results.map((r) => `${r.place}. ${r.name} (${r.points})`).join('  ');
+      if (online && lobby) { raceNonce = null; if (lobby.isHost()) lobby.clearStart(); }
+      showMenu();
+    } });
+    window.game = game;
+    container.focus();
+  }
+
+  // ---- online lobby
+  const $ = (id) => document.getElementById(id);
+  let lobby = null, raceNonce = null, seenNonce = null;
+  const netMsg = (t) => { $('netMsg').textContent = t || ''; };
+  $('online').onclick = () => { $('net').classList.toggle('hidden'); netMsg(''); };
+  $('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
+  $('code').addEventListener('keydown', (e) => { if (e.code === 'Enter') $('join').click(); });
+  let net = null;
+  async function enter(code) {
+    netMsg('Connecting...');
+    try {
+      net = net || await import('./js3d/net.js');
+      lobby = await net.joinLobby(code, pick);
+    } catch (e) { netMsg('Could not reach the online service. Check your connection and try again. ' + (e.message || '')); return; }
+    netMsg('');
+    $('netJoin').classList.add('hidden'); $('netLobby').classList.remove('hidden');
+    $('roomCode').textContent = code;
+    history.replaceState(null, '', '?room=' + code);
+    lobby.onChange(renderLobby);
+    renderLobby();
+  }
+  function renderLobby() {
+    if (!lobby) return;
+    const ps = lobby.players();
+    const list = $('netPlayers'); list.textContent = '';
+    ps.forEach((p, i) => {
+      const li = document.createElement('li');
+      li.textContent = `${p.rider || '?'}${p.me ? ' (you)' : ''}${i === 0 ? ' · host' : ''}${i >= 4 ? ' · watching (room full)' : ''}`;
+      list.append(li);
+    });
+    // Riders are unique per room: grey out ones other players took; move off a taken pick.
+    const others = new Set(ps.filter((p) => !p.me).map((p) => p.rider));
+    for (const b of castEl.children) b.classList.toggle('taken', others.has(b.dataset.name));
+    const myIdx = ps.findIndex((p) => p.me);
+    const earlier = new Set(ps.slice(0, Math.max(0, myIdx)).map((p) => p.rider));
+    if (earlier.has(pick)) { const free = [...castEl.children].find((b) => !others.has(b.dataset.name)); if (free) { free.classList.remove('taken'); free.click(); } }
+    const host = lobby.isHost();
+    // The host picks the track; everyone else sees it.
+    if (host) { if (lobby.track() !== track) lobby.setTrack(track); } else if (lobby.track() !== track && ready.has(lobby.track())) { track = lobby.track(); }
+    renderTracks(!host);
+    $('netStart').disabled = !host;
+    $('netStart').textContent = host ? 'Start race' : 'Waiting for the host to start';
+    // Someone started: join the race if we are on the roster.
+    const h = lobby.host();
+    const st = h && h.start;
+    if (st && st.nonce !== seenNonce && Array.isArray(st.roster) && st.roster.some((x) => x.peer === lobby.me)) {
+      seenNonce = st.nonce; raceNonce = st.nonce;
+      start(false, { lobby, start: st });
+    }
+  }
+  $('create').onclick = () => enter(randomCode4());
+  $('join').onclick = () => { const c = ($('code').value || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) enter(c); else netMsg('Enter the 4-letter room code.'); };
+  $('netStart').onclick = () => { if (lobby && lobby.isHost()) lobby.start((Math.random() * 65535) | 1, track); };
+  $('leave').onclick = async () => { if (lobby) await lobby.leave(); lobby = null; $('netLobby').classList.add('hidden'); $('netJoin').classList.remove('hidden');
+    for (const b of castEl.children) b.classList.remove('taken'); renderTracks(false); history.replaceState(null, '', location.pathname); };
+  $('copy').onclick = async () => {
+    const text = `Race me in Slippery Slope! ${location.origin}${location.pathname}?room=${lobby.code}`;
+    try { await navigator.clipboard.writeText(text); netMsg('Copied. Send it with the game link.'); } catch { netMsg(text); }
+  };
+  function randomCode4() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[(Math.random() * A.length) | 0]; return s; }
+
+  document.getElementById('go').onclick = () => start(false);
+  addEventListener('keydown', (e) => { if (e.code === 'Enter' && !menu.classList.contains('hidden') && !lobby && document.activeElement !== $('code')) start(false); });
+  const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (params.has('play')) start(false); else start(true);
+  if (roomParam.length === 4) { $('net').classList.remove('hidden'); enter(roomParam); }
+</script>
+</body>
+</html>
